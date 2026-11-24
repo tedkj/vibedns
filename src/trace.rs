@@ -351,7 +351,8 @@ pub fn not_global(ip: IpAddr) -> Option<&'static str> {
                 Some("link-local")
             } else if a.is_private() || (o[0] == 100 && (o[1] & 0xC0) == 64) {
                 Some("private")
-            } else if o[0] >= 240 {
+            } else if o[0] >= 240 || (o[0] == 198 && (o[1] & 0xFE) == 18) || (o[0] == 192 && o[1] == 0 && o[2] == 0) {
+                // 198.18.0.0/15 (benchmarking) and 192.0.0.0/24 (protocol assignments) too.
                 Some("reserved")
             } else {
                 None
@@ -372,6 +373,18 @@ pub fn not_global(ip: IpAddr) -> Option<&'static str> {
                 Some("link-local")
             } else if (s[0] & 0xFE00) == 0xFC00 {
                 Some("private")
+            } else if (s[0] & 0xFFC0) == 0xFEC0 {
+                Some("site-local")
+            } else if s[0] == 0x2002 {
+                // 6to4: an IPv4 address of any kind inside.
+                Some("6to4")
+            } else if s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+                // NAT64's well-known prefix: an IPv4 address of any kind, through this network's
+                // translator.
+                Some("translated")
+            } else if s[..6] == [0, 0, 0, 0, 0, 0] {
+                // ::/96, the old IPv4-compatible form (:: and ::1 are said above).
+                Some("reserved")
             } else {
                 None
             }

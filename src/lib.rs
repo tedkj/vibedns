@@ -8,6 +8,9 @@
 
 pub mod ask;
 pub mod check;
+pub mod cli;
+pub mod cli_core;
+pub mod cli_guard;
 pub mod compare;
 pub mod controller;
 pub mod fake;

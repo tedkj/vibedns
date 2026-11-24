@@ -66,10 +66,17 @@ pub fn load(path: &Path) -> Loaded {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Loaded::Fresh,
         Err(e) => return Loaded::Unreadable(e.to_string()),
     };
-    match serde_json::from_slice::<HistoryFile>(&bytes) {
-        Ok(f) => Loaded::Read(f),
-        Err(_) => Loaded::Damaged { kept: set_aside(path) },
+    match parse(&bytes) {
+        Some(f) => Loaded::Read(f),
+        None => Loaded::Damaged { kept: set_aside(path) },
     }
+}
+
+/// The file's bytes as the history, read only: None when they cannot be parsed, and nothing is
+/// set aside or written (the command line's reader, which reads the bytes itself through its
+/// capped reader; family rule F16). `load` is this plus setting a damaged file aside.
+pub fn parse(bytes: &[u8]) -> Option<HistoryFile> {
+    serde_json::from_slice::<HistoryFile>(bytes).ok()
 }
 
 /// `history.json` -> `history.json.broken` (`.broken-2`, `-3` ... when one is there already).

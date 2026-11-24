@@ -31,6 +31,111 @@ Settings in `%APPDATA%\com.tedkj.vibedns` and the last 50 lookups in
 `%LOCALAPPDATA%\com.tedkj.vibedns`. Uninstalling leaves both, so a reinstall finds them where
 they were; delete the folders if you want them gone.
 
+## From a script or an AI agent
+
+`VibeDNS-cli.exe`, installed beside `VibeDNS.exe` (by default in
+`%LOCALAPPDATA%\Programs\VibeDNS`), is VibeDNS for scripts and AI agents: a console program that
+answers with one JSON document on stdout (exit code 0 done, 1 not done, 2 wrong command line), so
+`$x = & VibeDNS-cli.exe query example.com` in PowerShell waits for it and captures the answer.
+`VibeDNS-cli.exe help` describes every command, option, field and error code, and names every
+host each command contacts, so an agent that has never seen VibeDNS can use it from that alone.
+Every answer says whether the command line ran `elevated` (it never elevates itself, and needs no
+admin rights for anything). `--out <file.json>` also writes the document to a file, on every
+outcome but a wrong command line; it is refused before any work when its name does not end in
+`.json`, when its folder does not exist, when it would land in VibeDNS's own data folders (or,
+elevated, in Windows, Program Files or a Startup folder), or when a file is already there (unless
+`--overwrite`). A refusal carries a word in `error.state`, never advice.
+
+| Command | What it does |
+|---|---|
+| `help` | Every command, option, default, example and result field |
+| `version` | The app, its version, the contract version (2) and `elevated` |
+| `query <name> [--type A] [--cd] [--resolver <id>]... [--server <spec>]... [--family auto\|4\|6] [--flush] [--dig] [--private]` | The window's Query: every resolver side by side with Windows, compared (who agrees with the most common answer, who differs, why Windows differs, port 53 interception); `--flush` flushes Windows' DNS cache first, `--dig` adds dig's text per column |
+| `trace <name> [--type A] [--follow]` | Trace from the root, as `dig +trace`, at most 120 s (then `partial` with what it found); `--follow` traces a CNAME's target too |
+| `resolvers [--private]` | What the window would ask now and every resolver it could: Windows, the adapters' DNS servers, the 24 presets, your saved servers |
+| `history [--limit 50] [--private]` | The window's last lookups, read only: each name as asked on the wire, never the text that was typed |
+
+Without `--resolver` and `--server`, `query` asks the window's own set. `--resolver` takes the
+window's ids (`windows`, `adapters`, `adapter/<address>`, `cloudflare`, `google` or `quad9` with
+`/udp`, `/tcp`, `/dot` or `/doh` and `/4` or `/6`, `custom/<n>`); `--server` asks a server for that
+one query (`udp://`, `tcp://`, `tls://name@address`, `https://host/path`), on the ports 53, 853,
+443 or 5353 only and never a multicast or broadcast address: it makes this PC send DNS packets to
+the address given, so pass only servers you meant. Record data is whatever the zone's owner wrote:
+it comes in dig's escaped form (control, bidirectional and invisible characters as `\DDD`), at most
+4 096 characters a record and 500 records a list, and `summary` never quotes it. The account part
+of a saved server's name (`abc123.dns.nextdns.io` shows as `*.dns.nextdns.io`), a saved DoH URL's
+path and the history's labels are withheld unless you add `--private`.
+
+A real run, trimmed where it says `...`:
+
+```text
+> VibeDNS-cli.exe query example.com
+{
+  "app": "vibedns",
+  "version": "0.1.0-preview",
+  "contract": 2,
+  "elevated": false,
+  "command": "query",
+  "ok": true,
+  "result": {
+    "summary": "example.com A · 7 resolvers · 6 agree · Wi-Fi 192.168.1.1 differs",
+    "question": {
+      "name": "example.com.",
+      "type": "A",
+      ...
+    },
+    "resolvers_from": "default",
+    "settings_file": "missing",
+    "flushed": null,
+    "columns": [
+      {
+        "id": "windows",
+        "kind": "windows",
+        "label": "Windows",
+        "server": null,
+        "status": "answered",
+        "error": null,
+        "rcode": "NOERROR",
+        "flags": null,
+        "rtt_ms": 23.33,
+        ...
+        "records": [
+          {
+            "name": "example.com.",
+            "ttl": 31,
+            "type": "A",
+            "data": "104.20.23.154",
+            "truncated": false,
+            "undecoded": false,
+            "differs": false
+          },
+          ...
+        ],
+        "verdict": "agrees",
+        ...
+      },
+      ...
+    ],
+    "left_out": 0,
+    "majority": "adapter/1.1.1.1",
+    "agree": 6,
+    "answered": 7,
+    "windows_reason": null,
+    "withheld": [
+      "saved_server_accounts",
+      "saved_doh_paths",
+      "windows_doh_paths"
+    ]
+  }
+}
+```
+
+It never opens a window or a dialog, never asks for administrator rights, never changes the
+window's settings or your saved servers, never adds its lookups to the window's history and never
+checks for updates. The one change it makes on the PC is `query --flush`, Windows' DNS cache, as
+`ipconfig /flushdns` does. `VibeDNS.exe` itself is unchanged (`VibeDNS.exe <name> [type]`
+included).
+
 ## Download
 
 Get the installer from [Releases](https://github.com/tedkj/vibedns/releases) or
@@ -54,7 +159,8 @@ You need a current stable Rust toolchain on Windows (the MSVC target).
 cargo build --release --locked
 ```
 
-The app is then at `target\release\vibedns.exe`. `vendor/` holds Slint's `i-slint-core` 1.18.1
+The app is then at `target\release\vibedns.exe`, its command line at
+`target\release\vibedns-cli.exe`. `vendor/` holds Slint's `i-slint-core` 1.18.1
 with one small repaint fix; `vendor/README.md` says what changed and why.
 
 ### Building the installer
