@@ -335,6 +335,9 @@ impl WinSide for FakeWin {
         self.resolved.lock().unwrap().push(host.to_string());
         match host {
             "resolver.example" => Ok("192.0.2.53".parse().unwrap()),
+            // A name whose DNS points it at a multicast address (the command line refuses it).
+            "mdns.attacker.example" => Ok("224.0.0.251".parse().unwrap()),
+            "bcast.attacker.example" => Ok("::ffff:255.255.255.255".parse().unwrap()),
             _ => Err(format!("“{host}” could not be resolved by Windows: no such host.")),
         }
     }
