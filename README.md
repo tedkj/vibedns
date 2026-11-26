@@ -50,17 +50,19 @@ elevated, in Windows, Program Files or a Startup folder), or when a file is alre
 |---|---|
 | `help` | Every command, option, default, example and result field |
 | `version` | The app, its version, the contract version (2) and `elevated` |
-| `query <name> [--type A] [--cd] [--resolver <id>]... [--server <spec>]... [--family auto\|4\|6] [--flush] [--dig] [--private]` | The window's Query: every resolver side by side with Windows, compared (who agrees with the most common answer, who differs, why Windows differs, port 53 interception); `--flush` flushes Windows' DNS cache first, `--dig` adds dig's text per column |
+| `query <name> [--type A] [--cd] [--resolver <id>]... [--server <spec>]... [--post] [--family auto\|4\|6] [--flush] [--dig] [--private]` | The window's Query: every resolver side by side with Windows, compared (who agrees with the most common answer, who differs, why Windows differs, port 53 interception); `--flush` flushes Windows' DNS cache first, `--dig` adds dig's text per column |
 | `trace <name> [--type A] [--follow]` | Trace from the root, as `dig +trace`, at most 120 s (then `partial` with what it found); `--follow` traces a CNAME's target too |
 | `resolvers [--private]` | What the window would ask now and every resolver it could: Windows, the adapters' DNS servers, the 24 presets, your saved servers |
+| `resolvers add <spec> [--post]`, `resolvers remove custom/<n>` | The window's Add resolver and its remove button: a server saved in the window's settings (switched on when the 8 columns have room) or taken out; a damaged settings file is never written over |
 | `history [--limit 50] [--private]` | The window's last lookups, read only: each name as asked on the wire, never the text that was typed |
 
 Without `--resolver` and `--server`, `query` asks the window's own set. `--resolver` takes the
 window's ids (`windows`, `adapters`, `adapter/<address>`, `cloudflare`, `google` or `quad9` with
 `/udp`, `/tcp`, `/dot` or `/doh` and `/4` or `/6`, `custom/<n>`); `--server` asks a server for that
-one query (`udp://`, `tcp://`, `tls://name@address`, `https://host/path`), on the ports 53, 853,
-443 or 5353 only and never a multicast or broadcast address: it makes this PC send DNS packets to
-the address given, so pass only servers you meant. Record data is whatever the zone's owner wrote:
+one query (`udp://`, `tcp://`, `tls://name@host`, `https://host/path`, `--post` for DoH by POST),
+on any port and by address or host name (Windows resolves a name, as for a saved server), never a
+multicast or broadcast address: it makes this PC send DNS packets to the server given, as the
+window's own servers do. Record data is whatever the zone's owner wrote:
 it comes in dig's escaped form (control, bidirectional and invisible characters as `\DDD`), at most
 4 096 characters a record and 500 records a list, and `summary` never quotes it. The account part
 of a saved server's name (`abc123.dns.nextdns.io` shows as `*.dns.nextdns.io`), a saved DoH URL's
