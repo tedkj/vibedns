@@ -150,21 +150,26 @@ Var MainIn
 Var CliIn
 Var BackOk
 
-; Undoes the swap so far, in reverse: a new exe already moved in is removed, an old one that
-; stepped aside goes back. Afterwards $BackOk is 1 when every one of those steps worked, so the
-; folder holds exactly what it held before the install (on a first install: no exe).
+; Undoes the swap so far, in reverse: a new exe already moved in moves back to its .new name
+; (Fail then deletes the .new files), an old one that stepped aside goes back, each step as
+; patiently as the swap's own (RenameRetry: an antivirus scan holding the fresh file for a moment
+; must not leave a new ${NAME}.exe beside an old ${NAME}-cli.exe). Afterwards $BackOk is 1 when
+; every one of those steps worked, so the exes are exactly the ones there before the install (on
+; a first install: none).
 Function PutBack
   StrCpy $BackOk 1
   ${If} $CliIn == 1
-    ClearErrors
-    Delete "$INSTDIR\${NAME}-cli.exe"
+    StrCpy $0 "$INSTDIR\${NAME}-cli.exe"
+    StrCpy $1 "$INSTDIR\${NAME}-cli.exe.new"
+    Call RenameRetry
     ${If} ${Errors}
       StrCpy $BackOk 0
     ${EndIf}
   ${EndIf}
   ${If} $MainIn == 1
-    ClearErrors
-    Delete "$INSTDIR\${NAME}.exe"
+    StrCpy $0 "$INSTDIR\${NAME}.exe"
+    StrCpy $1 "$INSTDIR\${NAME}.exe.new"
+    Call RenameRetry
     ${If} ${Errors}
       StrCpy $BackOk 0
     ${EndIf}
@@ -330,11 +335,13 @@ Var Lost
 ; start it or open it (Windows refuses even to run it). Opening succeeds even while it runs; it
 ; fails with a sharing violation (32) only when something holds it open, which is "in use" (${who}:
 ; app or command). Any other failure is kept as what it is ($StopErr). Not there: ${handle} = 0.
+; The name itself is opened, never a link's target (FILE_FLAG_OPEN_REPARSE_POINT), so the delete
+; mark lands in $INSTDIR.
 !macro Hold handle file who
   StrCpy ${handle} 0
   ${If} $Stop == ""
   ${AndIf} ${FileExists} "${file}"
-    System::Call 'kernel32::CreateFileW(w "${file}", i 0x10000, i 0, p 0, i 3, i 0, p 0) p .r0 ?e'
+    System::Call 'kernel32::CreateFileW(w "${file}", i 0x10000, i 0, p 0, i 3, i 0x00200000, p 0) p .r0 ?e'
     Pop $1
     ${If} $0 = -1
       StrCpy $StopWho "${who}"
