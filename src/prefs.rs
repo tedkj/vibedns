@@ -120,7 +120,7 @@ pub const CROSS_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 /// `Some(Some(lock))`: held until it drops; `None`: not taken within the wait (another holds it,
 /// or its holder is just letting go of it: the guard answers `Busy` for both, and every answer but
 /// the ones below is tried again within the wait); `Some(None)`: it can never be taken (the folder
-/// is not one the guard holds, such as a profile on a server or the very first save, or a link, a
+/// is not one the guard holds or can make, such as a profile on a server, or a link, a
 /// folder or a file with another name sits at the lock's name): the write goes on unlocked, as
 /// before, since the command line refuses to change the file then.
 fn cross_lock(path: &Path, stopped: &AtomicBool) -> Option<Option<crate::cli_guard::Lock>> {
@@ -133,12 +133,14 @@ fn cross_lock(path: &Path, stopped: &AtomicBool) -> Option<Option<crate::cli_gua
     if stopped.load(Ordering::SeqCst) {
         return None;
     }
-    // The folder is held once for the whole wait (made never: the write makes it, as before), the
-    // lock polled inside it: 20 ms apart for the first second, then 100 ms. A lock file being
-    // deleted by its holder is `Busy` here (`lock_or_busy`), never a link-like answer, so the
-    // "never" answers count at once (a write taken unlocked on such a look once lost a command
-    // line's change: with `lock` that moment looked like a link).
-    let Ok(folder) = guard::own_folder(dir, &[], false) else { return Some(None) };
+    // The folder is held once for the whole wait (made when missing, so the very first save of a
+    // fresh profile takes the lock too: unlocked, a first change and a command line's change at
+    // the same instant lost one; a folder that cannot be made writes unlocked, and fails, as
+    // before), the lock polled inside it: 20 ms apart for the first second, then 100 ms. A lock
+    // file being deleted by its holder is `Busy` here (`lock_or_busy`), never a link-like answer,
+    // so the "never" answers count at once (a write taken unlocked on such a look once lost a
+    // command line's change: with `lock` that moment looked like a link).
+    let Ok(folder) = guard::own_folder(dir, &[], true) else { return Some(None) };
     loop {
         // Stopped (the exit gave up): no lock is taken any more.
         if stopped.load(Ordering::SeqCst) {

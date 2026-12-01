@@ -1152,11 +1152,14 @@ impl App {
                 return;
             }
         }
-        let (on, off) = (sel.on, sel.adapters_off);
-        self.save_prefs(move |p| {
-            p.columns = Some(on.clone());
-            p.adapters_off = off.clone();
-        });
+        // Only this one switch goes onto the file as it is when written (`Prefs::switch`): a
+        // command line's `resolvers add` meanwhile keeps its own switch.
+        let now_on = match id.strip_prefix("adapter/") {
+            Some(ip) => !sel.adapters_off.iter().any(|a| a == ip),
+            None => sel.on.iter().any(|o| o == id),
+        };
+        let id = id.to_string();
+        self.save_prefs(move |p| p.switch(&id, now_on, &adapter_cols));
         self.refresh_picks();
         if self.mode() == Mode::Columns {
             self.rerun();
@@ -1219,20 +1222,18 @@ impl App {
             }
         };
         let id = c.column_id();
-        p.customs.push(c);
+        p.customs.push(c.clone());
         let mut sel = p.selection();
         sel.customs = p.customs.clone();
         sel.on.push(id);
-        let room = resolvers::columns(&self.adapter_cols(), &sel).1 == 0;
+        let adapter_cols = self.adapter_cols();
+        let room = resolvers::columns(&adapter_cols, &sel).1 == 0;
         if !room {
-            sel.on.pop();
             self.toast(&format!("Added, but switched off: at most {MAX_COLUMNS} columns."), ToastKind::Info, None);
         }
-        let (customs, on) = (p.customs.clone(), sel.on);
-        self.save_prefs(move |p| {
-            p.customs = customs.clone();
-            p.columns = Some(on.clone());
-        });
+        // This one server goes onto the saved ones as the file is when written (`Prefs::add_custom`),
+        // so a command line's `resolvers add` meanwhile stays.
+        self.save_prefs(move |p| p.add_custom(&c, room, &adapter_cols));
         ui.set_custom_open(false);
         self.refresh_picks();
         if room && self.mode() == Mode::Columns {
@@ -1242,13 +1243,11 @@ impl App {
 
     fn custom_removed(&self, id: &str) {
         let p = self.st.borrow().prefs.clone();
-        let customs: Vec<Custom> = p.customs.iter().filter(|c| c.column_id() != id).cloned().collect();
-        let on: Vec<String> = p.selection().on.into_iter().filter(|o| o != id).collect();
+        let Some(gone) = p.customs.iter().find(|c| c.column_id() == id).cloned() else { return };
         let was_on = p.selection().on.iter().any(|o| o == id);
-        self.save_prefs(move |p| {
-            p.customs = customs.clone();
-            p.columns = Some(on.clone());
-        });
+        // Only this server (and its switch) is taken off the file as it is when written
+        // (`Prefs::remove_custom`): a command line's `resolvers add` meanwhile stays.
+        self.save_prefs(move |p| p.remove_custom(&gone));
         self.refresh_picks();
         if was_on && self.mode() == Mode::Columns {
             self.rerun();

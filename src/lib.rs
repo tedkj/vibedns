@@ -106,6 +106,60 @@ impl Prefs {
     pub fn next_custom_id(&self) -> u32 {
         self.customs.iter().map(|c| c.id).max().unwrap_or(0) + 1
     }
+
+    /// The window's add of a server (`custom_add`), as it is replayed onto prefs.json as the file
+    /// is when it is written: this one server put onto the saved ones (its id kept when free
+    /// there, else the next free one: the command line's `resolvers add` may have taken it
+    /// meanwhile), switched on when `on` and the columns there have room; a full list takes
+    /// nothing. Every other server and switch stays as the file has it.
+    pub fn add_custom(&mut self, c: &Custom, on: bool, adapters: &[resolvers::Column]) {
+        if self.customs.len() >= MAX_CUSTOM {
+            return;
+        }
+        let mut c = c.clone();
+        if self.customs.iter().any(|s| s.id == c.id) {
+            c.id = self.next_custom_id();
+        }
+        let id = c.column_id();
+        self.customs.push(c);
+        if on {
+            self.switch(&id, true, adapters);
+        }
+    }
+
+    /// The window's remove of a server (`custom_removed`), replayed onto the file: the saved
+    /// server that is this one (same id and fields, else the first with the same fields) and its
+    /// switch taken away; every other as the file has it.
+    pub fn remove_custom(&mut self, c: &Custom) {
+        let same = |s: &Custom| Custom { id: c.id, ..s.clone() } == *c;
+        let Some(i) = self.customs.iter().position(|s| s == c).or_else(|| self.customs.iter().position(same)) else { return };
+        let id = self.customs.remove(i).column_id();
+        let on: Vec<String> = self.selection().on.into_iter().filter(|o| *o != id).collect();
+        self.columns = Some(on);
+    }
+
+    /// The window's switch of one column (`pick_toggled`, "adapter/<ip>" or a preset or custom
+    /// id), replayed onto the file: only this one switched on or off, every other as the file has
+    /// it; switching on past the columns' room there takes nothing.
+    pub fn switch(&mut self, id: &str, on: bool, adapters: &[resolvers::Column]) {
+        let mut sel = self.selection();
+        if let Some(ip) = id.strip_prefix("adapter/") {
+            sel.adapters_off.retain(|a| a != ip);
+            if !on {
+                sel.adapters_off.push(ip.to_string());
+            }
+        } else {
+            sel.on.retain(|o| o != id);
+            if on {
+                sel.on.push(id.to_string());
+            }
+        }
+        if on && resolvers::columns(adapters, &sel).1 > 0 {
+            return;
+        }
+        self.columns = Some(sel.on);
+        self.adapters_off = sel.adapters_off;
+    }
 }
 
 /// The window with its basics wired: theme, version, copying. The controller adds the rest (the
