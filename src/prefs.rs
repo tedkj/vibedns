@@ -124,37 +124,47 @@ pub const CROSS_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 /// folder or a file with another name sits at the lock's name): the write goes on unlocked, as
 /// before, since the command line refuses to change the file then. Those answers count only once
 /// they come 10 times in a row (200 ms), every other answer is tried again within the wait.
-fn cross_lock(path: &Path) -> Option<Option<crate::cli_guard::Lock>> {
+fn cross_lock(path: &Path, stopped: &AtomicBool) -> Option<Option<crate::cli_guard::Lock>> {
     use crate::cli_guard as guard;
     let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else { return Some(None) };
     let mut lock_name = name.to_os_string();
     lock_name.push(".lock");
     let Some(lock_name) = lock_name.to_str().map(str::to_string) else { return Some(None) };
-    let until = std::time::Instant::now() + CROSS_WAIT;
-    // "Never" only once it says so 10 times in a row (200 ms): a lock file being deleted by its
-    // holder can look like one with no name left for a moment (measured: a write taken unlocked
-    // on such a look lost a command line's change).
+    let start = std::time::Instant::now();
+    // "Never" only once it says so 10 times in a row: a lock file being deleted by its holder can
+    // look like one with no name left for a moment (a write taken unlocked on such a look once lost
+    // a command line's change).
     let mut never = 0;
+    // The folder is held once for the whole wait (made never: the write makes it, as before), the
+    // lock polled inside it: 20 ms apart for the first second, then 100 ms.
+    let mut folder = None;
     loop {
-        // A folder not made yet is not made here (the write makes it, as before).
-        let answer = match guard::own_folder(dir, &[], false) {
-            Ok(folder) => folder.lock(&lock_name).map_err(Some),
-            Err(_) => Err(None),
-        };
-        match answer {
-            Ok(l) => return Some(Some(l)),
-            Err(None | Some(guard::AtError::Link | guard::AtError::NotAFile | guard::AtError::NotAFolder | guard::AtError::Name)) => {
-                never += 1;
-                if never >= 10 {
-                    return Some(None);
-                }
-            }
-            Err(Some(_)) => never = 0,
-        }
-        if std::time::Instant::now() >= until {
+        // Stopped (the exit gave up): no lock is taken any more.
+        if stopped.load(Ordering::SeqCst) {
             return None;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        if folder.is_none() {
+            match guard::own_folder(dir, &[], false) {
+                Ok(f) => folder = Some(f),
+                Err(_) => never += 1,
+            }
+        }
+        if let Some(f) = &folder {
+            match f.lock(&lock_name) {
+                Ok(l) => return Some(Some(l)),
+                Err(guard::AtError::Link | guard::AtError::NotAFile | guard::AtError::NotAFolder | guard::AtError::Name) => never += 1,
+                Err(_) => never = 0,
+            }
+        }
+        if never >= 10 {
+            return Some(None);
+        }
+        let waited = start.elapsed();
+        if waited >= CROSS_WAIT {
+            return None;
+        }
+        let pause = if waited < std::time::Duration::from_secs(1) { 20 } else { 100 };
+        std::thread::sleep(std::time::Duration::from_millis(pause));
     }
 }
 
@@ -327,7 +337,7 @@ impl<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + Send + 'sta
         if self.stopped() {
             return;
         }
-        let Some(_held) = cross_lock(&self.path) else { return };
+        let Some(_held) = cross_lock(&self.path, &self.stopped) else { return };
         // The exit may have given up while this waited for the lock: nothing more is done.
         if self.stopped() {
             return;
@@ -352,7 +362,8 @@ impl<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + Send + 'sta
                 return;
             }
             self.aside.store(true, Ordering::SeqCst);
-        }        let ok = serde_json::to_vec_pretty(&v).map(|b| self.write_file(&b).is_ok()).unwrap_or(false);
+        }
+        let ok = serde_json::to_vec_pretty(&v).map(|b| self.write_file(&b).is_ok()).unwrap_or(false);
         if ok {
             lock(&self.changes).drain(..n);
             *lock(&self.own) = v;
