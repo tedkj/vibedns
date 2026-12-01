@@ -82,7 +82,8 @@ fn main() -> Result<(), slint::PlatformError> {
         EventResult::Propagate
     });
     let ran = ui.run();
-    app.exit_prefs(); // a change from the last moments, still on its way to disk; then nothing more
+    app.finish_prefs(); // a change from the last moments, still on its way to disk
+    app.stop_prefs(); // then nothing more is written, the writer's retry included
     ran
 }
 

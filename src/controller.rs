@@ -168,12 +168,6 @@ fn prefs_writer(store: Store<Prefs>, pending: Arc<AtomicUsize>) -> Sender<()> {
     tx
 }
 
-/// `finish_prefs_of`, then the store stopped (the real exit: `App::exit_prefs`).
-fn exit_prefs_of(store: &Store<Prefs>, pending: &AtomicUsize, limit: Duration) {
-    finish_prefs_of(store, pending, limit);
-    store.stop();
-}
-
 /// At exit (and in tests): let the prefs writer take every change waiting (at most `limit`), then
 /// write what is unwritten onto the file as it is now, on a thread of its own, waited for at most
 /// `limit` too: a prefs file on a share that stopped answering never holds the window's thread
@@ -636,11 +630,11 @@ impl App {
         finish_prefs_of(&self.store, &self.prefs_pending, PREFS_FINISH);
     }
 
-    /// The real exit (`main`, once): the last save as `finish_prefs`, then the store stopped, so
-    /// nothing is written after it, the writer's own once-a-second retry included, whatever the last
-    /// save's own lock wait did. `finish_prefs` alone (the tests call it twice) never stops.
-    pub fn exit_prefs(&self) {
-        exit_prefs_of(&self.store, &self.prefs_pending, PREFS_FINISH);
+    /// The real exit (`main`, once, right after `finish_prefs`): the store stopped, so nothing is
+    /// written after it, the writer's own once-a-second retry included, whatever the last save's own
+    /// lock wait did. `finish_prefs` alone (the tests call it twice) never stops.
+    pub fn stop_prefs(&self) {
+        self.store.stop();
     }
 
     fn toggle_theme(&self) {
