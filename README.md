@@ -74,7 +74,7 @@ A real run, trimmed where it says `...`:
 > VibeDNS-cli.exe query example.com
 {
   "app": "vibedns",
-  "version": "0.1.0-preview",
+  "version": "0.2.0-preview",
   "contract": 2,
   "elevated": false,
   "command": "query",
@@ -148,7 +148,7 @@ Windows SmartScreen may still warn before it runs. You can also compare the inst
 with the one on the release page:
 
 ```powershell
-Get-FileHash .\VibeDNS_0.1.0-preview_x64-setup.exe
+Get-FileHash .\VibeDNS_0.2.0-preview_x64-setup.exe
 ```
 
 VibeDNS doesn't update itself: get a new version from Releases.
