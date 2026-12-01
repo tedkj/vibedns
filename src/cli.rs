@@ -184,7 +184,7 @@ const RESOLVERS: Cmd = Cmd {
         Opt::flag("--post", "add: a DoH server asked by POST instead of GET."),
     ],
     examples: &["resolvers", "resolvers --out resolvers.json", "resolvers add tls://dns.example@192.0.2.10", "resolvers add udp://192.168.1.2:5335", "resolvers remove custom/3"],
-    result: "Listing: summary (counts), resolvers_from, settings_file, settings and settings_reason (only when the settings folder is not on this PC: settings not_read, settings_reason of settings_reason_values; the built-in defaults are used),columns [ { id, kind, label, server } ] (what query asks without --resolver and --server, Windows first, at most 8), left_out, adapters [ { name, servers [ address ], suffix, global_v6 } ] (up and not loopback), adapters_total, more, adapters_error (null, or why Windows did not list them), presets [ { id, on } ] (all 24: provider, transport, family), customs [ { id, transport, address, port, tls_name, url_host, url_path, post, on, account_hidden } ] (saved in the window, at most 16), withheld. The ids are what query's --resolver takes. add and remove: summary, server { as customs' rows } (the server added, or the one taken away), on (add: switched on; off when the 8 columns are full, as the window says). prefs.json is read afresh and written whole (the window's change onto it); one that is damaged is never written over. Refused: full (16 saved servers), damaged, not_found (state unknown_resolver: remove of an id there is not), busy (state prefs_busy: another command line is changing the settings). A VibeDNS window that is open meanwhile keeps its own list until it is opened again: its next resolver switch writes its own set of switches (a server added here is then switched off, though still saved), and its next add or remove writes its own list of saved servers (a server added here is then gone, and the window's new one may take its id).",
+    result: "Listing: summary (counts), resolvers_from, settings_file, settings and settings_reason (only when the settings folder is not on this PC: settings not_read, settings_reason of settings_reason_values; the built-in defaults are used),columns [ { id, kind, label, server } ] (what query asks without --resolver and --server, Windows first, at most 8), left_out, adapters [ { name, servers [ address ], suffix, global_v6 } ] (up and not loopback), adapters_total, more, adapters_error (null, or why Windows did not list them), presets [ { id, on } ] (all 24: provider, transport, family), customs [ { id, transport, address, port, tls_name, url_host, url_path, post, on, account_hidden } ] (saved in the window, at most 16), withheld. The ids are what query's --resolver takes. add and remove: summary, server { as customs' rows } (the server added, or the one taken away), on (add: switched on; off when the 8 columns are full, as the window says). prefs.json is read afresh and written whole (the window's change onto it); one that is damaged is never written over. Refused: full (16 saved servers), damaged, not_found (state unknown_resolver: remove of an id there is not), busy (state prefs_busy: the window or another command line is saving the settings). A VibeDNS window that is open meanwhile keeps its own list until it is opened again: its next resolver switch writes its own set of switches (a server added here is then switched off, though still saved), and its next add or remove writes its own list of saved servers (a server added here is then gone, and the window's new one may take its id).",
     values: &[("kind", KIND_VALUES), ("transport", TRANSPORT_VALUES), ("resolvers_from", FROM_VALUES), ("settings_file", SETTINGS_VALUES), ("settings_reason", &[PROFILE_OFF_PC])],
     ..Cmd::EMPTY
 };
@@ -1518,10 +1518,31 @@ fn state_of(f: Failure, word: &'static str) -> Failure {
 }
 
 /// The lock a companion takes beside prefs.json while it changes the saved servers, so two
-/// command lines never write over each other's change. (The window's own store takes no lock
-/// across processes, between two of its windows either: its change goes onto a fresh read
-/// moments before its write.)
+/// command lines never write over each other's change. The window's store takes the same lock
+/// for each write (`prefs::cross_lock`, waiting up to 2 s), so a window's save and a command
+/// line's change are never written at once and neither write is lost. What the lock does not
+/// make: a merge. A window's change is replayed onto the file as it is when it is written, and
+/// the window's server changes set the whole list of saved servers and columns as the window
+/// had them, so a window change made before a `resolvers add` and written after it can take the
+/// added server out again (said in help; a merge in the window's `custom_add` is a wish).
 const PREFS_LOCK: &str = "prefs.json.lock";
+
+/// The settings lock taken (`PREFS_LOCK`). An answer that is only its holder letting go of it
+/// (Windows answers "access denied" for a lock file whose name is being deleted: the guard's
+/// `Io`) is tried again briefly (10 times, 20 ms apart), then answered as busy.
+fn lock_settings(folder: &guard::OwnFolder) -> Result<guard::Lock, guard::AtError> {
+    let mut tries = 0;
+    loop {
+        match folder.lock(PREFS_LOCK) {
+            Err(guard::AtError::Io(_)) if tries < 10 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(guard::AtError::Io(_)) => return Err(guard::AtError::Busy),
+            r => return r,
+        }
+    }
+}
 
 /// `resolvers add` / `resolvers remove`: the window's Add resolver and remove button
 /// (`custom_add`, `custom_removed`): the server as its dialog checks it (`Custom::validated`,
@@ -1539,8 +1560,8 @@ fn resolvers_change(ch: &Change, private: bool, s: &Services) -> Result<J, Failu
         guard::WalkRefusal::Missing { .. } => Failure::new("not_found", "VibeDNS's settings folder is not there and could not be made, so nothing was changed.").with_path(&s.paths.config),
         r => Failure::refused("VibeDNS's settings folder could not be walked to as itself, so nothing was changed.", r.word()).with_path(&s.paths.config),
     })?;
-    let _lock = folder.lock(PREFS_LOCK).map_err(|e| match e {
-        guard::AtError::Busy => Failure::new("busy", "Another command line is changing VibeDNS's settings right now, so nothing was changed.").with_state("prefs_busy"),
+    let _lock = lock_settings(&folder).map_err(|e| match e {
+        guard::AtError::Busy => Failure::new("busy", "The window or another command line is saving VibeDNS's settings right now, so nothing was changed.").with_state("prefs_busy"),
         e => state_of(Failure::new("io", "VibeDNS's settings could not be locked for the change, so nothing was changed."), e.word()),
     })?;
     let path = s.paths.config.join("prefs.json");

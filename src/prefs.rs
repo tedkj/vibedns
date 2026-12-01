@@ -112,7 +112,84 @@ pub fn write_atomic(path: &Path, body: &[u8]) -> std::io::Result<()> {
     r
 }
 
+/// How long a write waits for the command line's lock beside the file (`cross_lock`).
+pub const CROSS_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The lock beside `path` (`<name>.lock`, the one the command line takes: `cli_guard::lock_at`
+/// through the folder held as itself), waited for at most `CROSS_WAIT`. `Some(Some(lock))`: held
+/// until it drops; `None`: not taken within the wait (another holds it, or its holder is just
+/// letting go of it: Windows answers "access denied" for a lock file whose name is being deleted,
+/// so every answer but the ones below is tried again within the wait); `Some(None)`: it can never
+/// be taken (the folder is not one the guard holds, such as a profile on a server, or a link, a
+/// folder or a file with another name sits at the lock's name): the write goes on unlocked, as
+/// before, since the command line refuses to change the file then. Those answers count only once
+/// they come 10 times in a row (200 ms), every other answer is tried again within the wait.
+fn cross_lock(path: &Path) -> Option<Option<crate::cli_guard::Lock>> {
+    use crate::cli_guard as guard;
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else { return Some(None) };
+    let mut lock_name = name.to_os_string();
+    lock_name.push(".lock");
+    let Some(lock_name) = lock_name.to_str().map(str::to_string) else { return Some(None) };
+    let until = std::time::Instant::now() + CROSS_WAIT;
+    // "Never" only once it says so 10 times in a row (200 ms): a lock file being deleted by its
+    // holder can look like one with no name left for a moment (measured: a write taken unlocked
+    // on such a look lost a command line's change).
+    let mut never = 0;
+    loop {
+        // A folder not made yet is not made here (the write makes it, as before).
+        let answer = match guard::own_folder(dir, &[], false) {
+            Ok(folder) => folder.lock(&lock_name).map_err(Some),
+            Err(_) => Err(None),
+        };
+        match answer {
+            Ok(l) => return Some(Some(l)),
+            Err(None | Some(guard::AtError::Link | guard::AtError::NotAFile | guard::AtError::NotAFolder | guard::AtError::Name)) => {
+                never += 1;
+                if never >= 10 {
+                    return Some(None);
+                }
+            }
+            Err(Some(_)) => never = 0,
+        }
+        if std::time::Instant::now() >= until {
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// The file as it is now: `Some(Some(bytes))`, `Some(None)` when it is not there, `None` when it
+/// cannot be read now.
+type Seen = Option<Option<Vec<u8>>>;
+
+fn file_now(path: &Path) -> Seen {
+    match std::fs::read(path) {
+        Ok(b) => Some(Some(b)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(None),
+        Err(_) => None,
+    }
+}
+
 impl<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + Send + 'static> Store<T> {
+    /// `todo` put in order onto the file read afresh, with what was read (`Seen`) and whether it was
+    /// garbled: a missing or garbled file gives this window's own prefs (a garbled one is kept aside
+    /// only when its replacement is written, `flush`); None while the file cannot be read (nothing
+    /// is written).
+    fn onto_file(&self, todo: &[Change<T>]) -> Option<(Seen, T, bool)> {
+        let (seen, mut v, garbled) = match std::fs::read(&self.path) {
+            Ok(b) => match serde_json::from_slice::<T>(&b) {
+                Ok(v) => (Some(Some(b)), v, false),
+                Err(_) => (Some(Some(b)), lock(&self.own).clone(), true),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Some(None), lock(&self.own).clone(), false),
+            Err(_) => return None,
+        };
+        for f in todo {
+            f(&mut v);
+        }
+        Some((seen, v, garbled))
+    }
+
     pub fn new(path: PathBuf) -> Store<T> {
         Store {
             path,
@@ -186,6 +263,12 @@ impl<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + Send + 'sta
         self.stopped.load(Ordering::SeqCst)
     }
 
+    /// Whether changes of this window's wait to be written (a write that met the command line's
+    /// lock held, or a file that could not be read): the writer thread tries again by itself.
+    pub fn waiting(&self) -> bool {
+        !lock(&self.changes).is_empty()
+    }
+
     /// How many writes have landed (`write_file`).
     pub fn writes(&self) -> usize {
         self.written.load(Ordering::SeqCst)
@@ -230,30 +313,46 @@ impl<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + Send + 'sta
         if n == 0 {
             return;
         }
-        let base = match std::fs::read(&self.path) {
-            Ok(b) => match serde_json::from_slice::<T>(&b) {
-                Ok(v) => Some(v),
-                // Garbled: kept aside (replacing an older copy), never written over.
-                Err(_) if std::fs::rename(&self.path, broken_path(&self.path)).is_ok() => {
-                    self.aside.store(true, Ordering::SeqCst);
-                    Some(lock(&self.own).clone())
-                }
-                Err(_) => None,
-            },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(lock(&self.own).clone()),
-            Err(_) => None,
-        };
-        let Some(mut v) = base else { return };
+        // Across processes: the lock the command line takes beside the file while it changes it
+        // (`prefs.json.lock`), so a window's save and a `resolvers add` at the same instant are never
+        // written at once. The changes are put onto a fresh read first (nothing held meanwhile);
+        // then the lock is taken (waited for at most `CROSS_WAIT`: not taken by then, nothing is
+        // written now and the changes wait, the writer trying again by itself) and the file read
+        // again: unchanged, the result is written under the lock; changed meanwhile (the command
+        // line's change landed), the changes go onto that once more, under the lock.
         let todo: Vec<Change<T>> = lock(&self.changes)[..n].to_vec();
-        for f in &todo {
-            f(&mut v);
-        }
+        let Some((seen, v, garbled)) = self.onto_file(&todo) else { return };
         // Stopped while the changes were read and applied: nothing lands. Only a write already
         // inside `write_atomic` can still land after a stop (whole or not at all).
         if self.stopped() {
             return;
         }
-        let ok = serde_json::to_vec_pretty(&v).map(|b| self.write_file(&b).is_ok()).unwrap_or(false);
+        let Some(_held) = cross_lock(&self.path) else { return };
+        // The exit may have given up while this waited for the lock: nothing more is done.
+        if self.stopped() {
+            return;
+        }
+        let (v, garbled) = if file_now(&self.path) != seen {
+            match self.onto_file(&todo) {
+                Some((_, v, g)) => (v, g),
+                None => return,
+            }
+        } else {
+            (v, garbled)
+        };
+        // Stopped while the changes went onto the new content: nothing lands.
+        if self.stopped() {
+            return;
+        }
+        // A garbled file is kept aside (replacing an older copy) only now, once, as its
+        // replacement is written under the lock: never written over, and while it cannot be moved
+        // (held by a program) nothing is written.
+        if garbled {
+            if std::fs::rename(&self.path, broken_path(&self.path)).is_err() {
+                return;
+            }
+            self.aside.store(true, Ordering::SeqCst);
+        }        let ok = serde_json::to_vec_pretty(&v).map(|b| self.write_file(&b).is_ok()).unwrap_or(false);
         if ok {
             lock(&self.changes).drain(..n);
             *lock(&self.own) = v;

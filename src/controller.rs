@@ -139,8 +139,22 @@ const PREFS_FINISH: Duration = Duration::from_secs(2);
 fn prefs_writer(store: Store<Prefs>, pending: Arc<AtomicUsize>) -> Sender<()> {
     let (tx, rx) = channel::<()>();
     std::thread::spawn(move || {
-        while rx.recv().is_ok() {
-            let mut woken = 1;
+        loop {
+            // Changes still waiting after a save that did not get the command line's lock in time
+            // (or met a file it could not read) are tried again once a second, with no other
+            // click needed; otherwise this sleeps until the next change.
+            let mut woken = if store.waiting() {
+                match rx.recv_timeout(Duration::from_secs(1)) {
+                    Ok(()) => 1,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => 0,
+                    Err(_) => break,
+                }
+            } else {
+                match rx.recv() {
+                    Ok(()) => 1,
+                    Err(_) => break,
+                }
+            };
             while rx.try_recv().is_ok() {
                 woken += 1;
             }
