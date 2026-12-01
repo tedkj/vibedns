@@ -115,15 +115,14 @@ pub fn write_atomic(path: &Path, body: &[u8]) -> std::io::Result<()> {
 /// How long a write waits for the command line's lock beside the file (`cross_lock`).
 pub const CROSS_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// The lock beside `path` (`<name>.lock`, the one the command line takes: `cli_guard::lock_at`
-/// through the folder held as itself), waited for at most `CROSS_WAIT`. `Some(Some(lock))`: held
-/// until it drops; `None`: not taken within the wait (another holds it, or its holder is just
-/// letting go of it: Windows answers "access denied" for a lock file whose name is being deleted,
-/// so every answer but the ones below is tried again within the wait); `Some(None)`: it can never
-/// be taken (the folder is not one the guard holds, such as a profile on a server, or a link, a
+/// The lock beside `path` (`<name>.lock`, the one the command line takes: the guard's
+/// `lock_or_busy_at` through the folder held as itself), waited for at most `CROSS_WAIT`.
+/// `Some(Some(lock))`: held until it drops; `None`: not taken within the wait (another holds it,
+/// or its holder is just letting go of it: the guard answers `Busy` for both, and every answer but
+/// the ones below is tried again within the wait); `Some(None)`: it can never be taken (the folder
+/// is not one the guard holds, such as a profile on a server or the very first save, or a link, a
 /// folder or a file with another name sits at the lock's name): the write goes on unlocked, as
-/// before, since the command line refuses to change the file then. Those answers count only once
-/// they come 10 times in a row (200 ms), every other answer is tried again within the wait.
+/// before, since the command line refuses to change the file then.
 fn cross_lock(path: &Path, stopped: &AtomicBool) -> Option<Option<crate::cli_guard::Lock>> {
     use crate::cli_guard as guard;
     let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else { return Some(None) };
@@ -131,33 +130,24 @@ fn cross_lock(path: &Path, stopped: &AtomicBool) -> Option<Option<crate::cli_gua
     lock_name.push(".lock");
     let Some(lock_name) = lock_name.to_str().map(str::to_string) else { return Some(None) };
     let start = std::time::Instant::now();
-    // "Never" only once it says so 10 times in a row: a lock file being deleted by its holder can
-    // look like one with no name left for a moment (a write taken unlocked on such a look once lost
-    // a command line's change).
-    let mut never = 0;
+    if stopped.load(Ordering::SeqCst) {
+        return None;
+    }
     // The folder is held once for the whole wait (made never: the write makes it, as before), the
-    // lock polled inside it: 20 ms apart for the first second, then 100 ms.
-    let mut folder = None;
+    // lock polled inside it: 20 ms apart for the first second, then 100 ms. A lock file being
+    // deleted by its holder is `Busy` here (`lock_or_busy`), never a link-like answer, so the
+    // "never" answers count at once (a write taken unlocked on such a look once lost a command
+    // line's change: with `lock` that moment looked like a link).
+    let Ok(folder) = guard::own_folder(dir, &[], false) else { return Some(None) };
     loop {
         // Stopped (the exit gave up): no lock is taken any more.
         if stopped.load(Ordering::SeqCst) {
             return None;
         }
-        if folder.is_none() {
-            match guard::own_folder(dir, &[], false) {
-                Ok(f) => folder = Some(f),
-                Err(_) => never += 1,
-            }
-        }
-        if let Some(f) = &folder {
-            match f.lock(&lock_name) {
-                Ok(l) => return Some(Some(l)),
-                Err(guard::AtError::Link | guard::AtError::NotAFile | guard::AtError::NotAFolder | guard::AtError::Name) => never += 1,
-                Err(_) => never = 0,
-            }
-        }
-        if never >= 10 {
-            return Some(None);
+        match folder.lock_or_busy(&lock_name) {
+            Ok(l) => return Some(Some(l)),
+            Err(guard::AtError::Link | guard::AtError::NotAFile | guard::AtError::NotAFolder | guard::AtError::Name) => return Some(None),
+            Err(_) => {}
         }
         let waited = start.elapsed();
         if waited >= CROSS_WAIT {

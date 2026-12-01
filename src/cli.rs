@@ -1527,23 +1527,6 @@ fn state_of(f: Failure, word: &'static str) -> Failure {
 /// added server out again (said in help; a merge in the window's `custom_add` is a wish).
 const PREFS_LOCK: &str = "prefs.json.lock";
 
-/// The settings lock taken (`PREFS_LOCK`). An answer that is only its holder letting go of it
-/// (Windows answers "access denied" for a lock file whose name is being deleted: the guard's
-/// `Io`) is tried again briefly (10 times, 20 ms apart), then answered as busy.
-fn lock_settings(folder: &guard::OwnFolder) -> Result<guard::Lock, guard::AtError> {
-    let mut tries = 0;
-    loop {
-        match folder.lock(PREFS_LOCK) {
-            Err(guard::AtError::Io(_)) if tries < 10 => {
-                tries += 1;
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            }
-            Err(guard::AtError::Io(_)) => return Err(guard::AtError::Busy),
-            r => return r,
-        }
-    }
-}
-
 /// `resolvers add` / `resolvers remove`: the window's Add resolver and remove button
 /// (`custom_add`, `custom_removed`): the server as its dialog checks it (`Custom::validated`,
 /// done by `parse_server`), a new id from the saved ones (`Prefs::next_custom_id`), switched on
@@ -1560,7 +1543,9 @@ fn resolvers_change(ch: &Change, private: bool, s: &Services) -> Result<J, Failu
         guard::WalkRefusal::Missing { .. } => Failure::new("not_found", "VibeDNS's settings folder is not there and could not be made, so nothing was changed.").with_path(&s.paths.config),
         r => Failure::refused("VibeDNS's settings folder could not be walked to as itself, so nothing was changed.", r.word()).with_path(&s.paths.config),
     })?;
-    let _lock = lock_settings(&folder).map_err(|e| match e {
+    // Held by the window or another command line, or just being let go by one: busy
+    // (`lock_or_busy`), never taken for a lock that cannot be had at all.
+    let _lock = folder.lock_or_busy(PREFS_LOCK).map_err(|e| match e {
         guard::AtError::Busy => Failure::new("busy", "The window or another command line is saving VibeDNS's settings right now, so nothing was changed.").with_state("prefs_busy"),
         e => state_of(Failure::new("io", "VibeDNS's settings could not be locked for the change, so nothing was changed."), e.word()),
     })?;
