@@ -162,8 +162,8 @@ cargo build --release --locked
 ```
 
 The app is then at `target\release\vibedns.exe`, its command line at
-`target\release\vibedns-cli.exe`. `vendor/` holds Slint's `i-slint-core` 1.18.1
-with one small repaint fix; `vendor/README.md` says what changed and why.
+`target\release\vibedns-cli.exe`. `vendor/` holds no patched crate any more: Slint
+1.19.1 has the repaint fix the old copy of `i-slint-core` carried; `vendor/README.md` says more.
 
 ### Building the installer
 
