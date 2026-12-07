@@ -15,6 +15,12 @@ use hickory_proto::rr::rdata::opt::EdnsOption;
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Mutex;
+
+/// A TXT record from its strings. hickory checks the sizes (255 bytes a string, 65535 in all);
+/// the fake zone's and the tests' records are written to fit.
+pub(crate) fn txt(parts: Vec<String>) -> TXT {
+    TXT::try_new(parts.into_iter().map(String::into_bytes)).expect("a TXT record within DNS's sizes")
+}
 use std::time::Duration;
 
 /// What the fake's records are made of.
@@ -94,8 +100,8 @@ impl Zone {
         z.add("example.com.", 1, 300, RData::A(rdata::A::new(93, 184, 215, 14)));
         z.add("example.com.", 28, 300, RData::AAAA(rdata::AAAA::new(0x2606, 0x2800, 0x21f, 0xcb07, 0x6820, 0x80da, 0xaf6b, 0x8b2c)));
         z.add("example.com.", 15, 3600, RData::MX(MX::new(0, name("."))));
-        z.add("example.com.", 16, 3600, RData::TXT(TXT::new(vec!["v=spf1 -all".into()])));
-        z.add("example.com.", 16, 3600, RData::TXT(TXT::new(vec!["_k2n1y4vw3qtb4skdx9e7dxt97qrmmq9".into()])));
+        z.add("example.com.", 16, 3600, RData::TXT(txt(vec!["v=spf1 -all".into()])));
+        z.add("example.com.", 16, 3600, RData::TXT(txt(vec!["_k2n1y4vw3qtb4skdx9e7dxt97qrmmq9".into()])));
         z.add("example.com.", 2, 86400, RData::NS(NS(name("a.iana-servers.net."))));
         z.add("example.com.", 2, 86400, RData::NS(NS(name("b.iana-servers.net."))));
         z.add("example.com.", 6, 3600, RData::SOA(SOA::new(name("ns.icann.org."), name("noc.dns.icann.org."), 2026102201, 7200, 3600, 1209600, 3600)));
@@ -108,8 +114,8 @@ impl Zone {
         z.add("_sip._tcp.example.com.", 33, 300, RData::SRV(rdata::SRV::new(10, 60, 5060, name("sip.example.com."))));
         z.add("7.2.0.192.in-addr.arpa.", 12, 300, RData::PTR(rdata::PTR(name("host.example.com."))));
         let long: Vec<String> = (0..6).map(|i| format!("long-txt-string-{i}-{}", "abcdefghijklmnopqrstuvwxyz0123456789".repeat(5))).collect();
-        z.add("long.example.", 16, 300, RData::TXT(TXT::new(long)));
-        z.add("long.example.", 16, 300, RData::TXT(TXT::new((0..40).map(|i| format!("s{i}")).collect())));
+        z.add("long.example.", 16, 300, RData::TXT(txt(long)));
+        z.add("long.example.", 16, 300, RData::TXT(txt((0..40).map(|i| format!("s{i}")).collect())));
         for i in 1..=6u16 {
             z.add("v6.example.", 28, 300, RData::AAAA(rdata::AAAA::new(0x2001, 0xdb8, 0xfedc, 0xba98, 0x7654, 0x3210, 0xabcd, 0xef00 + i)));
         }

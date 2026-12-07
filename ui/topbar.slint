@@ -63,6 +63,8 @@ export component NameField {
             horizontal-stretch: 1;
             clip: true;
             input := TextInput {
+                // The enclosing component speaks for it to a screen reader, as Slint's LineEdit does.
+                accessible-role: none;
                 // As VibeWare's Field: sized and moved inside the clip, keeping the cursor in
                 // view, so a long name stays inside the border.
                 property <length> computed-x;

@@ -148,6 +148,11 @@ pub struct Tls {
     doh: Arc<ClientConfig>,
 }
 
+// rustls 0.23.48 marks ring's provider deprecated for one reason: it has no post-quantum key
+// exchange. Its TLS 1.2 and 1.3 are whole and maintained, and a DNS lookup has no secret that
+// must outlive a future quantum computer, so VibeDNS stays on ring (pure Rust and assembly, no
+// C library in the build). The day rustls drops ring, this is the line that moves to aws-lc-rs.
+#[allow(deprecated)]
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
