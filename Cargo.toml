@@ -1,6 +1,6 @@
 [package]
 name = "vibedns"
-version = "0.2.0-preview"
+version = "0.2.1-preview"
 description = "VibeDNS: Ask several DNS servers about a name, side by side with what Windows itself answers."
 authors = ["Ted K. Johansen"]
 license = "AGPL-3.0-only"
