@@ -25,11 +25,16 @@ Only the DNS servers in its columns (yours, and Cloudflare, Google and Quad9 unl
 off), the servers a trace goes through, and getvibeware.com when you press About's "Check this
 install". It has no updater and sends nothing else.
 
+"Check this install" does not ask whether the signing certificate was revoked, since that would
+need the network. It compares each file with the signed release list instead. An old copy of that
+list can hide that a newer version exists. It cannot make a changed file pass.
+
 ## What it keeps
 
-Settings in `%APPDATA%\com.tedkj.vibedns` and the last 50 lookups in
-`%LOCALAPPDATA%\com.tedkj.vibedns`. Uninstalling leaves both, so a reinstall finds them where
-they were; delete the folders if you want them gone.
+Settings in `%APPDATA%\com.tedkj.vibedns`, and the last 50 lookups in `history.json` in
+`%LOCALAPPDATA%\com.tedkj.vibedns`. Uninstalling removes the app's files, its Start menu shortcut
+and its entry in Installed apps. It leaves both folders, history included, so a reinstall finds
+them where they were. Delete the folders if you want them gone.
 
 ## From a script or an AI agent
 
@@ -142,20 +147,24 @@ included).
 
 Get the installer from [Releases](https://github.com/tedkj/vibedns/releases) or
 [getvibeware.com](https://getvibeware.com). It installs for your user only, without admin rights.
-The installer, VibeDNS.exe and its uninstaller are code signed by "Open Source Developer Ted
-Kenneth Johansen" (right-click, Properties, Digital Signatures). The certificate is new, so
-Windows SmartScreen may still warn before it runs. You can also compare the installer's SHA-256
-with the one on the release page:
+The installer, VibeDNS.exe, VibeDNS-cli.exe and the uninstaller are code signed by "Open Source
+Developer Ted Kenneth Johansen" (right-click, Properties, Digital Signatures). The certificate is
+new, so Windows SmartScreen may still warn before it runs. You can also compare the installer's
+SHA-256 with the one on the release page:
 
 ```powershell
 Get-FileHash .\VibeDNS_0.2.2-preview_x64-setup.exe
 ```
 
+Builds are not reproducible yet. The hash and the signature show that your download is the
+published file. They do not show that it was built from this source.
+
 VibeDNS doesn't update itself: get a new version from Releases.
 
 ## Building from source
 
-You need a current stable Rust toolchain on Windows (the MSVC target).
+You need Rust 1.99.1 on Windows (the MSVC target). `rust-toolchain.toml` pins that version, so
+rustup fetches it for you.
 
 ```sh
 cargo build --release --locked
@@ -164,6 +173,13 @@ cargo build --release --locked
 The app is then at `target\release\vibedns.exe`, its command line at
 `target\release\vibedns-cli.exe`. `vendor/` holds no patched crate any more: Slint
 1.19.1 has the repaint fix the old copy of `i-slint-core` carried; `vendor/README.md` says more.
+
+The test suites are kept out of this repository. Comments in the code that name a file under
+`tests/` refer to them. Short codes in comments, such as RAB-3, and mentions of SPEC or DECISIONS
+point to the author's own notes, which are not published. `cli_guard.rs` and `cli_core.rs` are
+the same files in every VibeWare app, byte for byte. Not every app uses every part of them.
+`cargo audit` reports 0 vulnerabilities, and a handful of "unmaintained" notices for crates the
+UI toolkit (Slint) pulls in.
 
 ### Building the installer
 
