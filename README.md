@@ -79,7 +79,7 @@ A real run, trimmed where it says `...`:
 > VibeDNS-cli.exe query example.com
 {
   "app": "vibedns",
-  "version": "0.2.2-preview",
+  "version": "0.2.3",
   "contract": 2,
   "elevated": false,
   "command": "query",
@@ -153,7 +153,7 @@ new, so Windows SmartScreen may still warn before it runs. You can also compare 
 SHA-256 with the one on the release page:
 
 ```powershell
-Get-FileHash .\VibeDNS_0.2.2-preview_x64-setup.exe
+Get-FileHash .\VibeDNS_0.2.3_x64-setup.exe
 ```
 
 Builds are not reproducible yet. The hash and the signature show that your download is the
