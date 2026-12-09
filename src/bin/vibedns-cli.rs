@@ -1,6 +1,7 @@
 // VibeDNS-cli.exe: VibeDNS's command line for scripts and AI agents (src/cli.rs). A console
 // program beside the window's exe, so every shell waits for it and reads its stdout; it never makes
-// a window, and it never changes the window's settings, saved servers or history.
+// a window, and it never changes the window's history or its settings, but for the saved servers
+// that `resolvers add` and `resolvers remove` save and remove.
 
 fn main() {
     // DLL hardening, first of all, as in the window's exe (VibeLink LINK-1): every DLL loaded from

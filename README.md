@@ -23,7 +23,9 @@ Windows DNS cache, and only when you press Flush.
 
 Only the DNS servers in its columns (yours, and Cloudflare, Google and Quad9 unless you turn them
 off), the servers a trace goes through, and getvibeware.com when you press About's "Check this
-install". It has no updater and sends nothing else.
+install". It has no updater and sends nothing else of its own. For DNS over TLS and DNS over
+HTTPS, Windows checks the server's certificate, and that check may ask the certificate's issuer
+whether it was revoked.
 
 "Check this install" does not ask whether the signing certificate was revoked, since that would
 need the network. It compares each file with the signed release list instead. An old copy of that
@@ -137,11 +139,12 @@ A real run, trimmed where it says `...`:
 }
 ```
 
-It never opens a window or a dialog, never asks for administrator rights, never changes the
-window's settings or your saved servers, never adds its lookups to the window's history and never
-checks for updates. The one change it makes on the PC is `query --flush`, Windows' DNS cache, as
-`ipconfig /flushdns` does. `VibeDNS.exe` itself is unchanged (`VibeDNS.exe <name> [type]`
-included).
+It never opens a window or a dialog, never asks for administrator rights, never adds its lookups
+to the window's history and never checks for updates. It changes the window's settings in one way
+only: `resolvers add` and `resolvers remove` save and remove a server, as the window's own buttons
+do. Its other changes on the PC are `query --flush`, Windows' DNS cache, as `ipconfig /flushdns`
+does, and a file you ask for with `--out`. `VibeDNS.exe` itself is unchanged
+(`VibeDNS.exe <name> [type]` included).
 
 ## Download
 
