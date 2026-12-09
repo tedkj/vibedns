@@ -80,6 +80,9 @@ windows-sys = { version = "0.101", features = [
     "Win32_System_Time",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    # This app's own code uses these too (src/host.rs, src/trust.rs); the vibeware-cli library lists its
+    # own, and the build merges the two lists.
+    "Win32_Storage_FileSystem",
 ] }
 
 [build-dependencies]
