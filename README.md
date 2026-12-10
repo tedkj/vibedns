@@ -151,8 +151,7 @@ does, and a file you ask for with `--out`. `VibeDNS.exe` itself is unchanged
 Get the installer from [Releases](https://github.com/tedkj/vibedns/releases) or
 [getvibeware.com](https://getvibeware.com). It installs for your user only, without admin rights.
 The installer, VibeDNS.exe, VibeDNS-cli.exe and the uninstaller are code signed by "Open Source
-Developer Ted Kenneth Johansen" (right-click, Properties, Digital Signatures). The certificate is
-new, so Windows SmartScreen may still warn before it runs. You can also compare the installer's
+Developer Ted Kenneth Johansen" (right-click, Properties, Digital Signatures). You can also compare the installer's
 SHA-256 with the one on the release page:
 
 ```powershell
