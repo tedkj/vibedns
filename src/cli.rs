@@ -394,6 +394,16 @@ fn own_here(folder: &Path) -> Result<(), Failure> {
     Err(Failure::refused("VibeDNS's own folder is not on this PC (a profile kept on a server), so it was not opened.", PROFILE_OFF_PC).with_path(folder))
 }
 
+/// The refusal of a command that needs a portable copy's folders when its `VibeDNS-data` is a link
+/// (a junction or a symbolic link): the shared guard would go through it, so nothing there is
+/// opened.
+fn not_a_link(s: &Services) -> Result<(), Failure> {
+    match &s.portable {
+        Some(dir) if crate::portable::data_root_is_link(dir) => Err(Failure::refused("VibeDNS-data beside the exe leads elsewhere through a link, which the command line never follows, so nothing was done.", "link").with_path(&dir.join(crate::portable::DATA))),
+        _ => Ok(()),
+    }
+}
+
 // ---------- the command line, typed ----------
 
 /// Which adapter servers, and which preset address when an id leaves it out.
@@ -770,7 +780,7 @@ pub fn execute(args: &[OsString], s: &Services) -> (String, i32) {
             Ok(j) => Outcome::ok(j),
             Err(f) => Outcome::fail(f),
         },
-        Line::History { private } => match own_here(&s.paths.local_data) {
+        Line::History { private } => match own_here(&s.paths.local_data).and_then(|()| not_a_link(s)) {
             Ok(()) => history_cmd(private, s, call),
             Err(f) => Outcome::fail(f),
         },
@@ -789,6 +799,10 @@ fn read_prefs(s: &Services) -> (crate::Prefs, &'static str) {
     // defaults, and the result says so (`not_read`, `off_pc_note`).
     if !guard::on_this_pc(&s.paths.config) {
         return (crate::Prefs::default(), "not_read");
+    }
+    // A portable copy's VibeDNS-data that is a link is never read through: the defaults.
+    if not_a_link(s).is_err() {
+        return (crate::Prefs::default(), "unreadable");
     }
     let path = s.paths.config.join("prefs.json");
     let Ok(c) = guard::check_path(&path, &s.cwd, s) else { return (crate::Prefs::default(), "unreadable") };
@@ -1574,6 +1588,7 @@ fn resolvers_change(ch: &Change, private: bool, s: &Services) -> Result<J, Failu
     if let Some(dir) = &s.portable {
         let _ = crate::portable::make_data_root(dir);
     }
+    not_a_link(s)?;
     let folder = guard::own_folder(&s.paths.config, &[], true).map_err(|r| match r {
         guard::WalkRefusal::Missing { .. } => Failure::new("not_found", "VibeDNS's settings folder is not there and could not be made, so nothing was changed.").with_path(&s.paths.config),
         r => Failure::refused("VibeDNS's settings folder could not be walked to as itself, so nothing was changed.", r.word()).with_path(&s.paths.config),

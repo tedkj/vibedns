@@ -166,10 +166,23 @@ pub fn portable_dir(exe: &Path) -> Option<PathBuf> {
     (has_marker(dir) || on_removable(exe)).then(|| dir.to_path_buf())
 }
 
-/// The mode for an exe at `exe` (its final path). The window's alone: it writes a probe file.
+/// The mode for an exe at `exe` (its final path). The window's alone: it writes a probe file. A
+/// `VibeDNS-data` that is a link counts as a folder that cannot be written: nothing is written
+/// through it.
 pub fn detect(exe: &Path) -> Mode {
     let Some(dir) = portable_dir(exe) else { return Mode::Installed };
-    if writable(&dir) { Mode::Portable { dir } } else { Mode::ReadOnly { dir } }
+    if !data_root_is_link(&dir) && writable(&dir) { Mode::Portable { dir } } else { Mode::ReadOnly { dir } }
+}
+
+/// Whether `<dir>\VibeDNS-data` is a link (a junction or a symbolic link). The shared guard takes
+/// no link from the settings folder down, but this one sits above it, where the guard goes through
+/// a junction to a local disk (a profile moved by one works): so the window and the command line
+/// refuse such a link themselves, or anyone holding the stick could send their writes into another
+/// folder.
+pub fn data_root_is_link(dir: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    std::fs::symlink_metadata(dir.join(DATA)).is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
 }
 
 /// The app's folders of a portable copy.
@@ -178,10 +191,9 @@ pub fn paths(dir: &Path) -> crate::host::Paths {
     crate::host::Paths { config: data.join("config"), local_data: data.join("local") }
 }
 
-/// Makes `<dir>\VibeDNS-data`, one folder and nothing above it (an existing one is fine), right
-/// before the command line's first write into a portable copy's folders. The shared guard makes
-/// the folders below it and judges this one as it walks: a link planted at the name counts by
-/// where it leads, and one that leads off this PC is refused.
+/// Makes `<dir>\VibeDNS-data`, one folder and nothing above it (an existing one is fine:
+/// `data_root_is_link` then says whether it may be used), right before the command line's first
+/// write into a portable copy's folders. The shared guard makes the folders below it.
 pub fn make_data_root(dir: &Path) -> std::io::Result<()> {
     match std::fs::create_dir(dir.join(DATA)) {
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),

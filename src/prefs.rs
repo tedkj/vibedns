@@ -148,6 +148,11 @@ fn cross_lock(path: &Path, stopped: &AtomicBool) -> Option<Option<crate::cli_gua
     // file being deleted by its holder is `Busy` here (`lock_or_busy`), never a link-like answer,
     // so the "never" answers count at once (a write taken unlocked on such a look once lost a
     // command line's change: with `lock` that moment looked like a link).
+    // The guard makes the folder but not a missing one above it: a fresh portable copy's
+    // `VibeDNS-data` is made first (one folder; in the profile that is AppData, always there).
+    if let Some(up) = dir.parent() {
+        let _ = std::fs::create_dir(up);
+    }
     let Ok(folder) = guard::own_folder(dir, &[], true) else { return Some(None) };
     loop {
         // Stopped (the exit gave up): no lock is taken any more.
