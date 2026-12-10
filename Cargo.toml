@@ -9,7 +9,7 @@ edition = "2024"
 
 [lib]
 name = "vibedns"
-# No doc tests (review RRAB-1): a code block in a doc comment would be a test build of its own,
+# No doc tests: a code block in a doc comment would be a test build of its own,
 # one that could bring src/net.rs in. tests/pe.rs checks this line.
 doctest = false
 
@@ -43,7 +43,7 @@ slint = { version = "=1.19.1", default-features = false, features = [
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # DNS messages: the queries (and the test servers' answers), names to A-labels (IDNA). No
-# resolver, no runtime. Answers are read by the app's own parser (query.rs, DECISIONS.md).
+# resolver, no runtime. Answers are read by the app's own parser (query.rs).
 hickory-proto = { version = "0.26", default-features = false, features = ["std"] }
 # DoT and DoH: TLS on ring, certificates checked by Windows' own verifier (corporate roots work).
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

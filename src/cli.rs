@@ -14,7 +14,7 @@
 //! only. Switching resolvers on or off and the history itself stay the window's: the command line
 //! never writes history.json (its lookups are not added to the window's history), and writes
 //! prefs.json only for `resolvers add` / `remove`. Its other change on the PC is `--flush`,
-//! Windows' DNS cache, as `ipconfig /flushdns` (family rule F23).
+//! Windows' DNS cache, as `ipconfig /flushdns`.
 //!
 //! What it reads of the app's own data, capped: prefs.json (the window's resolver set and saved
 //! servers: parsed here, never through the window's store, which sets a garbled file aside; read
@@ -27,7 +27,7 @@
 //! values only, as the engine writes it down for the window (dig's escapes: controls, bidi and
 //! invisible characters as `\DDD`), capped in count and length; `summary` never quotes it.
 //!
-//! Private (F10): the account part of a saved server's name (`abc123.dns.nextdns.io`, DoT) and a
+//! Private: the account part of a saved server's name (`abc123.dns.nextdns.io`, DoT) and a
 //! saved DoH URL beyond its host, everywhere they could show (labels, the server fields, error
 //! texts, the dig text), and the history's labels; `--private` shows them. A `--server` the caller
 //! typed is the caller's own text and shown as given.

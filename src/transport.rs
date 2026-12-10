@@ -637,7 +637,7 @@ struct Buffered<'a, R: Read> {
 }
 
 /// At most this many bytes of status lines, headers and trailers in one response (interim
-/// responses included), and at most this many trailer lines (IN-VibeDNS-1).
+/// responses included), and at most this many trailer lines.
 const HEAD_BYTES: usize = 64 << 10;
 const MAX_TRAILERS: usize = 100;
 

@@ -3,7 +3,7 @@
 //! EDNS0 with 1232 bytes and DO=1, CD on demand), whether a reply belongs to it, and the reply
 //! read by this module's own parser into dig's presentation.
 //!
-//! The parser is our own (DECISIONS.md): it never gives up a whole answer for one record it
+//! The parser is our own: it never gives up a whole answer for one record it
 //! cannot read (that record is shown in RFC 3597's `\# len hex` form), and it is strict where
 //! the wire can lie: compression pointers only point backwards, labels are at most 63 bytes,
 //! names at most 255, and every RDATA is read to its exact length.
@@ -308,7 +308,7 @@ pub enum Mismatch {
 /// Whether `reply` answers `sent`: a response, the same ID, and the same question (name without
 /// regard to ASCII case, type, class IN). An error reply that dropped its question (FORMERR,
 /// NOTIMP, REFUSED from some servers) is taken on its ID alone: waiting it out would turn the
-/// server's "no" into a timeout (DECISIONS.md).
+/// server's "no" into a timeout.
 pub fn check(sent: &Sent, reply: &[u8]) -> Result<(), Mismatch> {
     if reply.len() < 12 {
         return Err(Mismatch::TooShort);

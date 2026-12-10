@@ -74,7 +74,7 @@ pub fn load(path: &Path) -> Loaded {
 
 /// The file's bytes as the history, read only: None when they cannot be parsed, and nothing is
 /// set aside or written (the command line's reader, which reads the bytes itself through its
-/// capped reader; family rule F16). `load` is this plus setting a damaged file aside.
+/// capped reader). `load` is this plus setting a damaged file aside.
 pub fn parse(bytes: &[u8]) -> Option<HistoryFile> {
     serde_json::from_slice::<HistoryFile>(bytes).ok()
 }

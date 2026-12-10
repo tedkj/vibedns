@@ -42,7 +42,7 @@ pub fn dropped(args: &[OsString]) -> Dropped {
 /// or `/` after a colon (`[::1]`, `fe80::1%12`, `c::1`), and a drive alone (`C:`) or drive-relative
 /// (`C:x`) is not one either. Only a name typed with dig's escapes could start so (`\\x.example`,
 /// a label that starts with a backslash): on the command line it is taken as a dropped file
-/// (DECISIONS), and the Name field still asks it.
+/// and the Name field still asks it.
 pub fn dropped_file(a: &OsStr) -> bool {
     let lossy = a.to_string_lossy();
     let t = lossy.trim_start_matches(|c: char| c.is_whitespace() || c == '"');

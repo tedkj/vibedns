@@ -3,7 +3,7 @@
 //! resolved by its own iterative walk (at most 4 deep). A server that does not answer in 3 s, or
 //! answers lamely, gives way to the next NS of that zone. Only public addresses are asked:
 //! glue or an NS address in loopback, private, link-local, multicast or reserved space is
-//! skipped and the step says so (`not_global`, SNB4). The walk stops at the answer, at a
+//! skipped and the step says so (`not_global`). The walk stops at the answer, at a
 //! CNAME, at an error, or after 40 queries.
 
 use crate::query::{self, Data, Labels, Reply, Rr};
@@ -258,7 +258,7 @@ impl Walk<'_> {
     }
 
     /// The next servers: glued ones first (IPv4, then IPv6 when usable), then glueless names.
-    /// Glue that is not a public address is left out and handed back with why (SNB4); a name
+    /// Glue that is not a public address is left out and handed back with why; a name
     /// whose glue is all left out is not walked either (its own zone would say the same).
     fn candidates(&self, reply: &Reply, ns: &[Labels]) -> (Vec<Candidate>, Vec<(Labels, IpAddr, &'static str)>) {
         let mut glued = Vec::new();
@@ -328,7 +328,7 @@ impl Walk<'_> {
         Ok(Err(format!("{} has no glue, and its address could not be found", text::name(ns))))
     }
 }
-/// Why a server address is not one the trace asks, or None for a public one (SNB4). The trace
+/// Why a server address is not one the trace asks, or None for a public one. The trace
 /// starts at the public root, so every server it is sent to should be on the public internet; a
 /// referral into loopback, this PC's or the LAN's own addresses or a multicast group is a
 /// broken or hostile zone pointing the walk at things inside the network. Private addresses

@@ -185,8 +185,8 @@ unsafe fn record(rec: &windows_sys::Win32::NetworkManagement::Dns::DNS_RECORDW) 
             }
             _ => {
                 // Types Windows has no structure for (HTTPS, SVCB, CAA, ...) come as their raw
-                // RDATA, wDataLength bytes from the start of Data (seen on Windows 11 26200;
-                // DECISIONS.md). Never read as pointers.
+                // RDATA, wDataLength bytes from the start of Data (seen on Windows 11 26200).
+                // Never read as pointers.
                 raw.extend_from_slice(std::slice::from_raw_parts((d as *const DNS_RECORDW_1).cast::<u8>(), rec.wDataLength as usize));
             }
         }
@@ -207,7 +207,7 @@ unsafe fn record(rec: &windows_sys::Win32::NetworkManagement::Dns::DNS_RECORDW) 
 pub fn flush() -> Result<(), String> {
     use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
     let lib = crate::host::wide("dnsapi.dll");
-    // System32 only, whatever the process's default DLL folders (SUP-2): never a dnsapi.dll beside
+    // System32 only, whatever the process's default DLL folders: never a dnsapi.dll beside
     // the exe or in the current folder.
     // SAFETY: a NUL-terminated name; dnsapi.dll is a system DLL that stays loaded.
     let h = unsafe { LoadLibraryExW(lib.as_ptr(), std::ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32) };
@@ -348,7 +348,7 @@ pub fn hosts_match<'a>(lines: &'a [HostsLine], name: &str, qtype: u16, ptr_of: O
 /// The hosts file's path: `DataBasePath` (expanded) or `%SystemRoot%\System32\drivers\etc`.
 pub fn hosts_path() -> Result<PathBuf, String> {
     use windows_sys::Win32::System::Registry::{RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ};
-    // The path from its exact UTF-16 units (never through a lossy string: family rule RR-7).
+    // The path from its exact UTF-16 units (never through a lossy string: the family rule).
     let dir = reg_value("SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters", "DataBasePath", RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ)?;
     let dir = dir.map(|w| {
         let n = w.iter().position(|&c| c == 0).unwrap_or(w.len());
