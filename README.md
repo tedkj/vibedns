@@ -88,7 +88,7 @@ A real run, trimmed where it says `...`:
 > VibeDNS-cli.exe query example.com
 {
   "app": "vibedns",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "contract": 2,
   "elevated": false,
   "command": "query",
@@ -162,7 +162,7 @@ Developer Ted Kenneth Johansen" (right-click, Properties, Digital Signatures). Y
 SHA-256 with the one on the release page:
 
 ```powershell
-Get-FileHash .\VibeDNS_0.2.4_x64-setup.exe
+Get-FileHash .\VibeDNS_0.2.5_x64-setup.exe
 ```
 
 Builds are not reproducible yet. The hash and the signature show that your download is the
