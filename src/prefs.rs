@@ -39,6 +39,12 @@ pub struct Store<T> {
     stopped: Arc<AtomicBool>,
     /// How many writes landed (the prefs writer writes once per burst of changes).
     written: Arc<AtomicUsize>,
+    /// Reads the file but never writes anything (a portable copy in a folder it cannot write to):
+    /// the changes live in memory and are gone at exit.
+    memory_only: bool,
+    /// A memory-only store has put changes onto its own prefs: `load` hands those back, not the
+    /// file.
+    applied: Arc<AtomicBool>,
 }
 
 impl<T> Clone for Store<T> {
@@ -54,6 +60,8 @@ impl<T> Clone for Store<T> {
             garbled_new: self.garbled_new.clone(),
             stopped: self.stopped.clone(),
             written: self.written.clone(),
+            memory_only: self.memory_only,
+            applied: self.applied.clone(),
         }
     }
 }
@@ -204,7 +212,20 @@ impl<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + Send + 'sta
             garbled_new: Default::default(),
             stopped: Default::default(),
             written: Default::default(),
+            memory_only: false,
+            applied: Default::default(),
         }
+    }
+
+    /// A store that reads `path` but never writes anything, no temp file, no lock, no `.broken`
+    /// copy (a portable copy in a folder it cannot write to): the window's changes live in memory
+    /// and are lost at exit.
+    pub fn memory_only(path: PathBuf) -> Store<T> {
+        Store { memory_only: true, ..Store::new(path) }
+    }
+
+    pub fn is_memory_only(&self) -> bool {
+        self.memory_only
     }
 
     pub fn path(&self) -> &Path {
@@ -214,9 +235,16 @@ impl<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + Send + 'sta
     /// The prefs, defaults when missing, garbled or unreadable now. Reads only; a garbled file
     /// is noted (`broken`) and kept aside by the first write.
     pub fn load(&self) -> T {
+        // Memory only, once changed: the changes are the prefs (nothing is ever written back).
+        if self.memory_only && self.applied.load(Ordering::SeqCst) {
+            return lock(&self.own).clone();
+        }
         let v = match std::fs::read(&self.path) {
             Ok(b) => serde_json::from_slice(&b).unwrap_or_else(|_| {
-                self.broken.store(true, Ordering::Relaxed);
+                // Memory only: a garbled file is never set aside, so there is nothing to say.
+                if !self.memory_only {
+                    self.broken.store(true, Ordering::Relaxed);
+                }
                 self.noted.store(true, Ordering::SeqCst);
                 T::default()
             }),
@@ -313,6 +341,16 @@ impl<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + Send + 'sta
         }
         let n = lock(&self.changes).len();
         if n == 0 {
+            return;
+        }
+        // Memory only: the changes go onto this window's own prefs, and nothing touches the disk.
+        if self.memory_only {
+            let todo: Vec<Change<T>> = lock(&self.changes).drain(..n).collect();
+            let mut own = lock(&self.own);
+            for f in &todo {
+                f(&mut own);
+            }
+            self.applied.store(true, Ordering::SeqCst);
             return;
         }
         // Across processes: the lock the command line takes beside the file while it changes it

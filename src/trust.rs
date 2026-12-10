@@ -14,8 +14,8 @@
 use crate::check::{File, Hash, Local, Sig, Signer};
 use std::path::Path;
 
-/// This copy's files: the exe at `exe` (`own_exe`) and, when installed, `uninstall.exe` and
-/// `VibeDNS-cli.exe` beside it (the command line counts only where the release list names it);
+/// This copy's files: the exe at `exe` (`own_exe`) and, when installed (not a portable copy),
+/// `uninstall.exe` and `VibeDNS-cli.exe` beside it (the command line counts only where the release list names it);
 /// and whether the exe there is still the one this process started from. `started` is
 /// that file's identity as the process started (`exe_identity`, taken in `Services::system` and
 /// handed to every check), an input so a test can swap the file under it. The
@@ -37,7 +37,7 @@ pub fn inspect_from(started: Option<(u32, u64)>, exe: &Path, installed: bool) ->
 /// process was started by even when its file is renamed, so after an update this names the new
 /// exe, not the running one.
 pub fn own_exe() -> std::path::PathBuf {
-    crate::host::final_path(&std::env::current_exe().unwrap_or_default())
+    crate::portable::final_path(&std::env::current_exe().unwrap_or_default())
 }
 
 /// A file's identity: its volume's serial number and its file index. It stays with the file

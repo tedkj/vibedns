@@ -41,8 +41,10 @@ pub struct Services {
     pub manual: bool,
     /// Tests (manual only): while set, workers' jobs wait for `App::release`.
     pub hold: Rc<Cell<bool>>,
-    /// %LOCALAPPDATA%\com.tedkj.vibedns (history.json).
+    /// %LOCALAPPDATA%\com.tedkj.vibedns, or a portable copy's `VibeDNS-data\local` (history.json).
     pub local_data: PathBuf,
+    /// Installed, or a portable copy (and whether its folder can be written).
+    pub place: crate::portable::Mode,
     pub copy: Box<dyn Fn(&str) -> bool>,
     pub reveal: Box<dyn Fn(&Path)>,
     /// Unix seconds now.
@@ -68,7 +70,7 @@ pub type Fetcher<A, R> = Arc<dyn Fn(&A) -> R + Send + Sync>;
 impl Services {
     /// The real services. `fetch` is the release-list fetcher: `main` hands in the exe's
     /// `net::fetch_release_list`, and is the only place that names it.
-    pub fn system(local_data: PathBuf, fetch: Fetcher<str, Fetched>) -> Services {
+    pub fn system(place: crate::portable::Mode, local_data: PathBuf, fetch: Fetcher<str, Fetched>) -> Services {
         // The exe's identity as this process started from it, taken now, before an install
         // could replace it, and handed to every check.
         let started = crate::trust::exe_identity();
@@ -80,6 +82,7 @@ impl Services {
             manual: false,
             hold: Rc::default(),
             local_data,
+            place,
             copy: Box::new(|t| crate::host::copy_text(t).is_ok()),
             reveal: Box::new(|p| {
                 let _ = crate::host::reveal(p, true);
@@ -102,6 +105,9 @@ impl Services {
 
 /// How often the window looks whether a running check has its answer.
 const CHECK_POLL_MS: u64 = 50;
+
+/// What a portable copy still leaves on the PC: the chip's tip says it.
+const PORTABLE_TRACE: &str = "Nothing goes to this PC's profile or registry but the cache flushes you ask for, and Windows still records that a program ran (Prefetch, recent-programs lists).";
 
 /// `fetch` on a thread of its own, waited for at most `deadline` (FETCH_DEADLINE):
 /// past it the answer is `TimedOut`, whatever the site or a proxy is doing, and the thread is
@@ -341,16 +347,27 @@ impl App {
         ui.set_check_rows(ModelRc::from(app.check_rows.clone()));
         app.show_rows(&Rows::idle());
         let bits = if cfg!(target_pointer_width = "64") { "64-bit" } else { "32-bit" };
-        // VibeDNS has no portable mode: always installed.
-        ui.set_about_line(s(format!("version {} · {bits} · installed for you", crate::VERSION)));
+        let how = if app.svc.place.portable() { "portable" } else { "installed for you" };
+        ui.set_about_line(s(format!("version {} · {bits} · {how}", crate::VERSION)));
+        ui.set_portable(app.svc.place.portable());
+        let data = app.svc.place.dir().map(|d| text::shown_path(&d.join(crate::portable::DATA))).unwrap_or_default();
+        ui.set_portable_tip(s(match &app.svc.place {
+            crate::portable::Mode::Portable { .. } => format!("Settings and history are kept in {data}. {PORTABLE_TRACE}"),
+            crate::portable::Mode::ReadOnly { .. } => format!("{data} cannot be written: settings and history are kept until VibeDNS closes. {PORTABLE_TRACE}"),
+            crate::portable::Mode::Installed => String::new(),
+        }));
         app.wire(ui);
         app.show_prefs();
         app.refresh();
         if app.store.broken() {
             app.toast("prefs.json could not be read: the settings are back to their defaults, and the old file will be kept as prefs.json.broken.", ToastKind::Error, None);
         }
+        if app.svc.place.read_only() {
+            app.toast("Portable, read-only: settings and history will not be kept.", ToastKind::Info, None);
+        }
         let path = history::path_in(&app.svc.local_data);
-        app.bg(move |send| send(Msg::HistoryLoaded(history::load(&path))));
+        let read_only = app.svc.place.read_only();
+        app.bg(move |send| send(Msg::HistoryLoaded(if read_only { history::peek(&path) } else { history::load(&path) })));
         let win = app.svc.win.clone();
         app.bg(move |send| send(Msg::Adapters(win.adapters())));
         ui.invoke_focus_name();
@@ -429,7 +446,7 @@ impl App {
         self.st.borrow_mut().check_rx = Some(rx);
         ui.set_checking(true);
         let (inspect, fetch, release) = (self.svc.inspect.clone(), self.svc.fetch.clone(), self.svc.release.clone());
-        let installed = true;
+        let installed = !self.svc.place.portable();
         std::thread::spawn(move || {
             let local = inspect(&installed);
             // The exe updated or replaced under this one while it ran: nothing to compare.
@@ -1294,6 +1311,10 @@ impl App {
     }
 
     fn write_history(&self) {
+        // A portable copy that cannot write its folder keeps the history in memory only.
+        if self.svc.place.read_only() {
+            return;
+        }
         let todo: Vec<(u64, Entry)> = {
             let mut st = self.st.borrow_mut();
             if st.history_writing || st.unsaved.is_empty() {
@@ -1402,6 +1423,7 @@ impl App {
         let st = self.st.borrow();
         ui.set_started(st.mode != Mode::Idle);
         ui.set_tracing(st.mode == Mode::Trace);
+        let status = if self.svc.place.portable() && !status.is_empty() { format!("Portable · {status}") } else { status };
         ui.set_status_left(s(&status));
         ui.set_status_warn(!cmp.differing().is_empty() && cmp.done());
         let (asked, note) = st.question.as_ref().map(|q| view::asked(q, st.left_out)).unwrap_or_default();

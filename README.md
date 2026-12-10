@@ -34,9 +34,16 @@ list can hide that a newer version exists. It cannot make a changed file pass.
 ## What it keeps
 
 Settings in `%APPDATA%\com.tedkj.vibedns`, and the last 50 lookups in `history.json` in
-`%LOCALAPPDATA%\com.tedkj.vibedns`. Uninstalling removes the app's files, its Start menu shortcut
-and its entry in Installed apps. It leaves both folders, history included, so a reinstall finds
-them where they were. Delete the folders if you want them gone.
+`%LOCALAPPDATA%\com.tedkj.vibedns`. Run from a USB stick (or with a file named `portable` next to
+the exe) it keeps them in `VibeDNS-data` beside the exe instead, and writes nothing to the PC's
+profile or registry. Windows itself still records that a program ran (Prefetch, recent-programs
+lists), and a cache flush you ask for empties Windows' DNS cache as it does installed. On a stick
+that can't be written, the saved settings are read and changes last until VibeDNS closes.
+
+Uninstalling removes the app's files, its Start menu shortcut and its entry in Installed apps. It
+leaves both folders, history included, so a reinstall finds them where they were. A `VibeDNS-data`
+folder beside the exe stays too, and the uninstaller says where it is. Delete the folders if you
+want them gone.
 
 ## From a script or an AI agent
 
@@ -161,6 +168,11 @@ Get-FileHash .\VibeDNS_0.2.4_x64-setup.exe
 Builds are not reproducible yet. The hash and the signature show that your download is the
 published file. They do not show that it was built from this source.
 
+There is a portable copy too, `VibeDNS_<version>_x64-portable.zip`, on the same release page: the
+same two signed exes with a file named `portable` beside them, and no installer. Unzip it anywhere
+and start `VibeDNS.exe`; it keeps what it saves in `VibeDNS-data` next to the exe. Its SHA-256 is in
+`SHA256SUMS.txt` as well.
+
 VibeDNS doesn't update itself: get a new version from Releases.
 
 ## Building from source
@@ -187,7 +199,7 @@ UI toolkit (Slint) pulls in.
 ### Building the installer
 
 `installer\build.ps1` builds the app and its installer,
-`target\release\bundle\VibeDNS_<version>_x64-setup.exe`. It needs the official NSIS 3.13:
+`target\release\bundle\VibeDNS_<version>_x64-setup.exe`, and the portable zip beside it. It needs the official NSIS 3.13:
 download `nsis-3.13.zip` from SourceForge (SHA-256
 `ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8`) and unpack it to
 `_tools\nsis-3.13` in the folder that holds this repository (`..\_tools\nsis-3.13`). The script

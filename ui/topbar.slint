@@ -313,8 +313,40 @@ component PickLine inherits HorizontalLayout {
     }
 }
 
+// "Portable": the copy runs from a stick, settings beside the exe (VibeRepos').
+component Badge inherits Rectangle {
+    in property <string> text;
+    in property <string> tooltip;
+    height: 22px;
+    width: lay.preferred-width;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    accessible-description: root.tooltip;
+    Chamfer {
+        width: 100%;
+        height: 100%;
+        stroke: Theme.line-strong;
+        cut: 5px;
+    }
+    lay := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.text;
+            font-family: Type.mono;
+            font-size: Type.small;
+            color: Theme.ink-2;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    TipArea { tooltip: root.tooltip; }
+}
+
 export component TopBar inherits Rectangle {
     in-out property <string> name;
+    in property <bool> portable;
+    in property <string> portable-tip;
     in property <bool> name-invalid;
     in property <[HistoryRow]> history;
     in property <[string]> types;
@@ -426,6 +458,10 @@ export component TopBar inherits Rectangle {
             }
         }
         Rectangle { horizontal-stretch: 1; min-width: 4px; }
+        if root.portable: VerticalLayout {
+            alignment: center;
+            Badge { text: "Portable"; tooltip: root.portable-tip; }
+        }
         VerticalLayout {
             alignment: center;
             res-button := Button {

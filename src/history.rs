@@ -72,6 +72,16 @@ pub fn load(path: &Path) -> Loaded {
     }
 }
 
+/// `load` that never writes (a portable copy in a folder it cannot write to): a damaged file is
+/// left where it is and the history starts empty.
+pub fn peek(path: &Path) -> Loaded {
+    match std::fs::read(path) {
+        Ok(b) => parse(&b).map_or(Loaded::Fresh, Loaded::Read),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Loaded::Fresh,
+        Err(e) => Loaded::Unreadable(e.to_string()),
+    }
+}
+
 /// The file's bytes as the history, read only: None when they cannot be parsed, and nothing is
 /// set aside or written (the command line's reader, which reads the bytes itself through its
 /// capped reader). `load` is this plus setting a damaged file aside.

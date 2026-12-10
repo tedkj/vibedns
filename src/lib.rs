@@ -18,6 +18,7 @@ pub mod fake;
 pub mod history;
 pub mod host;
 pub mod launch;
+pub mod portable;
 pub mod prefs;
 pub mod query;
 pub mod resolvers;

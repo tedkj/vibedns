@@ -42,19 +42,30 @@ fn main() -> Result<(), slint::PlatformError> {
     if args.len() > 2 || args.iter().any(|a| a.starts_with("--")) {
         std::process::exit(2);
     }
+    // Portable (a `portable` file beside the exe, or a removable disk) is decided before any
+    // prefs are read, from the exe's final path.
+    let exe = vibedns::portable::final_path(&std::env::current_exe().unwrap_or_default());
     #[allow(unused_mut)]
-    let mut paths = vibedns::host::paths();
+    let mut mode = vibedns::portable::detect(&exe);
+    #[allow(unused_mut)]
+    let mut paths = match mode.dir() {
+        None => vibedns::host::paths(),
+        Some(dir) => vibedns::portable::paths(dir),
+    };
     // Live checks and measurements only: the app's folders in a place of the developer's choosing,
-    // so nothing touches the real profile. Never in a shipped build.
+    // so nothing touches the real profile. It wins over portable. Never in a shipped build.
     #[cfg(feature = "dev-hooks")]
     if let Some(home) = std::env::var_os("VIBEDNS_DEV_HOME").map(std::path::PathBuf::from) {
         paths = vibedns::host::Paths { config: home.join("config"), local_data: home.join("local") };
+        mode = vibedns::portable::Mode::Installed;
     }
     // The probe hands back the value it was asked about, and `main` goes on with that one only: the
     // old binding is gone (`dev_probe`).
     #[cfg(feature = "dev-hooks")]
     let paths = dev_probe(paths);
-    let prefs = vibedns::prefs::Store::new(paths.config.join("prefs.json"));
+    // A portable copy whose folder cannot be written reads the saved settings and writes nothing.
+    let file = paths.config.join("prefs.json");
+    let prefs = if mode.read_only() { vibedns::prefs::Store::memory_only(file) } else { vibedns::prefs::Store::new(file) };
     let ui = vibedns::window(prefs.clone())?;
     // The one place that names the real release-list fetcher (tests/pe.rs checks it): every test
     // hands the controller a fake, so no test goes online. This exe's unit-test build has no
@@ -63,7 +74,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let fetch = std::sync::Arc::new(net::fetch_release_list);
     #[cfg(test)]
     let fetch = std::sync::Arc::new(|_: &str| vibedns::check::Fetched::Failed("a test build has no fetcher".into()));
-    let app = vibedns::controller::App::attach(&ui, prefs, vibedns::controller::Services::system(paths.local_data.clone(), fetch));
+    let app = vibedns::controller::App::attach(&ui, prefs, vibedns::controller::Services::system(mode, paths.local_data.clone(), fetch));
     // `VibeDNS.exe <name> [type]` asks at once.
     if let Some(name) = args.first().filter(|a| !a.trim().is_empty()) {
         app.command_line(name, args.get(1).map(String::as_str));

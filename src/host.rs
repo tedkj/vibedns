@@ -115,43 +115,6 @@ pub fn path_from_wide(units: &[u16]) -> PathBuf {
     PathBuf::from(std::ffi::OsString::from_wide(units))
 }
 
-/// The exe's final path: a junction, symbolic link or subst drive on the way resolved (the
-/// `\\?\` prefix dropped again). The path as given when it cannot be resolved. About's install
-/// check reads the exe and the uninstaller beside it by this path (the template's).
-pub fn final_path(exe: &Path) -> PathBuf {
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_NAME_NORMALIZED, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, GetFinalPathNameByHandleW, OPEN_EXISTING, VOLUME_NAME_DOS};
-    let w = crate::host::wide_path(exe);
-    // SAFETY: a NUL-terminated path; no access rights asked; closed below.
-    let h = unsafe { CreateFileW(w.as_ptr(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, std::ptr::null(), OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, std::ptr::null_mut()) };
-    if h == INVALID_HANDLE_VALUE {
-        return exe.to_path_buf();
-    }
-    let mut buf = vec![0u16; 32 * 1024];
-    // SAFETY: a buffer of the length given; the handle is open.
-    let n = unsafe { GetFinalPathNameByHandleW(h, buf.as_mut_ptr(), buf.len() as u32, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS) } as usize;
-    // SAFETY: opened above, closed once.
-    unsafe { CloseHandle(h) };
-    if n == 0 || n >= buf.len() {
-        return exe.to_path_buf();
-    }
-    strip_verbatim(&buf[..n])
-}
-
-/// `\\?\C:\x` as `C:\x`, `\\?\UNC\s\x` as `\\s\x`; other forms as they are.
-pub fn strip_verbatim(units: &[u16]) -> PathBuf {
-    let pre = |p: &str| p.encode_utf16().collect::<Vec<u16>>();
-    if units.starts_with(&pre("\\\\?\\UNC\\")) {
-        let mut v = pre("\\\\");
-        v.extend_from_slice(&units[8..]);
-        crate::host::path_from_wide(&v)
-    } else if units.starts_with(&pre("\\\\?\\")) && units.get(5) == Some(&(b':' as u16)) {
-        crate::host::path_from_wide(&units[4..])
-    } else {
-        crate::host::path_from_wide(units)
-    }
-}
-
 /// ShellExecuteEx with the shell's own error dialogs suppressed: a failure comes back as an
 /// error here, it never parks a modal box on the UI.
 fn shell_open(target: &str) -> Result<(), String> {

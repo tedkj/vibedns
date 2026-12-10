@@ -1,7 +1,7 @@
 //! The command line, for scripts and AI agents: `VibeDNS-cli.exe <command> [arguments]`
 //! (contract 2, the same in every VibeWare app), a console program beside the window's exe
 //! (src/bin/vibedns-cli.rs hands over here). Exactly one JSON document on stdout and an exit code;
-//! no window, dialog, tray, elevation, release-list check or prefs write. It asks as the window
+//! no window, dialog, tray, elevation or release-list check. It asks as the window
 //! does, with the window's own engine: the columns (`resolvers`), one column's question
 //! (`ask::run`, one thread per column, as the window's workers), the comparison (`compare`), why
 //! Windows differs (`windows::reason`), port 53 interception (`view::interceptions`), the status
@@ -255,9 +255,13 @@ pub struct Services {
     /// Windows' side: adapters, DnsQueryEx, the cache flush, why Windows differs, resolving a
     /// host name (`ask::SystemWin`; `fake::FakeWin` in tests).
     pub win: Arc<dyn WinSide>,
-    /// The app's own folders (`folders`): prefs.json in `config`, history.json in `local_data`,
-    /// both read only; nothing is written into either.
+    /// The app's own folders (`folders`): prefs.json in `config` (written only by `resolvers add`
+    /// and `resolvers remove`), history.json in `local_data` (read only).
     pub paths: crate::host::Paths,
+    /// A portable copy's exe folder: its `VibeDNS-data` is made right before the first write.
+    pub portable: Option<PathBuf>,
+    /// The other place the window's folders could be (installed or portable): never written into.
+    pub also: Vec<PathBuf>,
     /// `--out`: the file written whole or not at all (`cli_guard::write_output`).
     pub write: WriteFn,
     /// What is at a path now (`cli_guard::probe`), asked only of a path the path rule took.
@@ -281,14 +285,16 @@ pub struct Services {
 
 impl Services {
     /// The real services: the system's network and Windows, these folders.
-    pub fn system(paths: crate::host::Paths) -> Services {
+    pub fn system(home: Home) -> Services {
         let elevated = guard::elevation();
         let trace_net = crate::transport::System::with_timeouts(crate::transport::Timeouts { udp: trace::TIMEOUT, udp_tries: 1, ..Default::default() });
         Services {
             net: Arc::new(crate::transport::System::new()),
             tracer: Arc::new(trace::NetAsker { net: Arc::new(trace_net) }),
             win: Arc::new(ask::SystemWin),
-            paths,
+            paths: home.paths,
+            portable: home.portable,
+            also: home.also,
             write: Box::new(guard::write_output),
             probe: Box::new(guard::probe),
             connected: Box::new(guard::session_servers),
@@ -311,19 +317,40 @@ impl Places for Services {
     }
 }
 
-/// The app's own folders, as the window has them but fetched without Windows checking that they
-/// are there (`host::paths_unverified`: a profile redirected to a share is never contacted;
-/// `cli_guard::on_this_pc` judges the text), or a dev home's in a dev-hooks build with VIBEDNS_DEV_HOME
-/// set, as the window's `main` takes it.
-pub fn folders() -> crate::host::Paths {
+/// Where the window keeps its files, and the other place it could keep them.
+#[derive(Clone, Debug)]
+pub struct Home {
+    /// The app's folders (`host::paths_unverified`, a portable copy's beside its exe, or a dev
+    /// home's).
+    pub paths: crate::host::Paths,
+    /// A portable copy's exe folder.
+    pub portable: Option<PathBuf>,
+    /// The other place the window's folders could be (installed or portable): never written into.
+    pub also: Vec<PathBuf>,
+}
+
+/// The app's own folders, as the window takes them: the profile's (fetched without Windows
+/// checking that they are there, `host::paths_unverified`: a profile redirected to a share is never
+/// contacted; `cli_guard::on_this_pc` judges the text), or a portable copy's beside the exe (a
+/// `portable` file there, or a removable disk: `portable::portable_dir`, which writes nothing, so
+/// no probe file), or a dev home's in a dev-hooks build with VIBEDNS_DEV_HOME set, as the window's
+/// `main` takes it.
+pub fn folders() -> Home {
+    let exe = crate::portable::final_path(&std::env::current_exe().unwrap_or_default());
+    let installed = crate::host::paths_unverified();
+    let portable = crate::portable::portable_dir(&exe);
+    let beside = exe.parent().map(crate::portable::paths);
     #[allow(unused_mut)]
-    let mut p = crate::host::paths_unverified();
+    let mut home = match portable {
+        Some(d) => Home { paths: crate::portable::paths(&d), portable: Some(d), also: vec![installed.config, installed.local_data] },
+        None => Home { paths: installed, portable: None, also: beside.map(|b| vec![b.config, b.local_data]).unwrap_or_default() },
+    };
     // Live checks only: a dev home stands in for the profile's folders. Never in a shipped build.
     #[cfg(feature = "dev-hooks")]
-    if let Some(home) = std::env::var_os("VIBEDNS_DEV_HOME").map(PathBuf::from) {
-        p = crate::host::Paths { config: home.join("config"), local_data: home.join("local") };
+    if let Some(h) = std::env::var_os("VIBEDNS_DEV_HOME").map(PathBuf::from) {
+        home = Home { paths: crate::host::Paths { config: h.join("config"), local_data: h.join("local") }, portable: None, also: Vec::new() };
     }
-    p
+    home
 }
 
 // ---------- VibeDNS's own folders off this PC (a profile kept on a server) ----------
@@ -331,9 +358,12 @@ pub fn folders() -> crate::host::Paths {
 // The shared helpers judge them (`cli_guard::on_this_pc`, `protected_on_pc`, `inside_by_share`;
 // `cli_core::off_pc_refusal`, `PROFILE_OFF_PC`): a folder that is not on this PC is never opened.
 
-/// VibeDNS's own folders: settings, local data.
-fn own(s: &Services) -> [PathBuf; 2] {
-    [s.paths.config.clone(), s.paths.local_data.clone()]
+/// VibeDNS's own folders: settings, local data, and the other place they could be (installed or
+/// portable), so an `--out` goes into neither.
+fn own(s: &Services) -> Vec<PathBuf> {
+    let mut own = vec![s.paths.config.clone(), s.paths.local_data.clone()];
+    own.extend(s.also.iter().cloned());
+    own
 }
 
 /// The world core judges a line in, with `protected` as the folders no output may go into.
@@ -1538,6 +1568,12 @@ const PREFS_LOCK: &str = "prefs.json.lock";
 /// cap: refused, never written over (the window keeps such a file aside and says so).
 fn resolvers_change(ch: &Change, private: bool, s: &Services) -> Result<J, Failure> {
     own_here(&s.paths.config)?;
+    // A fresh portable copy has no `VibeDNS-data` yet, and the guard makes only the folders from
+    // the settings folder down: the one above is made here (a stick that cannot be written fails
+    // at the guard below, with its own answer).
+    if let Some(dir) = &s.portable {
+        let _ = crate::portable::make_data_root(dir);
+    }
     let folder = guard::own_folder(&s.paths.config, &[], true).map_err(|r| match r {
         guard::WalkRefusal::Missing { .. } => Failure::new("not_found", "VibeDNS's settings folder is not there and could not be made, so nothing was changed.").with_path(&s.paths.config),
         r => Failure::refused("VibeDNS's settings folder could not be walked to as itself, so nothing was changed.", r.word()).with_path(&s.paths.config),

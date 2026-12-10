@@ -40,6 +40,8 @@ export component AppWindow inherits Window {
     in-out property <bool> about-open;
     // About's version line and its install check (the controller's words and states).
     in property <string> about-line;
+    in property <bool> portable;
+    in property <string> portable-tip;
     in property <[CheckRow]> check-rows;
     in property <bool> checking;
     in property <bool> checked;
@@ -131,6 +133,8 @@ export component AppWindow inherits Window {
         bar := TopBar {
             name <=> root.name;
             name-invalid: root.name-invalid;
+            portable: root.portable;
+            portable-tip: root.portable-tip;
             history: root.history;
             types: root.types;
             type-index: root.type-index;
