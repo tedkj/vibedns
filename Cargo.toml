@@ -1,6 +1,6 @@
 [package]
 name = "vibedns"
-version = "0.2.3"
+version = "0.2.4"
 description = "VibeDNS: Ask several DNS servers about a name, side by side with what Windows itself answers."
 authors = ["Ted K. Johansen"]
 license = "AGPL-3.0-only"
@@ -54,7 +54,7 @@ minisign-verify = "0.3"
 # The command line's shared plumbing (cli_core, cli_guard): one library for every
 # VibeWare app. A path while the library is unpublished; a pinned commit of its repository
 # from the first release that uses it.
-vibeware-cli = { path = "../vibeware-cli", default-features = false }
+vibeware-cli = { git = "https://github.com/tedkj/vibeware-cli", rev = "a9bdcd9a4a732d18f990930d1c71dce21ea2d20d", default-features = false }
 windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_NetworkManagement_Dns",
