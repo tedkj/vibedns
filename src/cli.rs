@@ -1480,7 +1480,7 @@ fn trace_cmd(l: &TraceLine, s: &Services) -> Outcome<J> {
 fn custom_json(c: &Custom, on: bool, private: bool) -> J {
     let m = if private { Mask::default() } else { mask_for(c) };
     let doh = (c.proto == Proto::Doh).then(|| crate::transport::doh_url(&c.url).ok()).flatten();
-    let url_host = doh.as_ref().map(|(h, p, _)| if *p == 443 { h.clone() } else if h.contains(':') { format!("[{h}]:{p}") } else { format!("{h}:{p}") });
+    let url_host = doh.as_ref().map(|(h, p, _)| resolvers::host_header(h, *p));
     obj! {
         "id" => c.column_id(),
         "transport" => resolvers::proto_key(c.proto),

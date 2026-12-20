@@ -221,7 +221,7 @@ impl Custom {
         let target = if c.proto == Proto::Doh && c.address.is_empty() { host.clone() } else { c.address.clone() };
         let port = if c.port != 0 { c.port } else if c.proto == Proto::Doh { url_port } else { c.proto.default_port() };
         let tls_name = if c.proto == Proto::Doh { host.clone() } else { c.tls_name.clone() };
-        let host_header = if url_port == 443 { host.clone() } else if host.contains(':') { format!("[{host}]:{url_port}") } else { format!("{host}:{url_port}") };
+        let host_header = host_header(&host, url_port);
         let label = text::clean(&target, 80);
         let make = |addr: SocketAddr| Server { addr, proto: c.proto, tls_name: tls_name.clone(), path: path.clone(), host: host_header.clone(), post: c.post };
         match host_or_ip(&target)? {
@@ -235,6 +235,13 @@ impl Custom {
             }
         }
     }
+}
+
+/// A DoH URL's host as the Host header writes it: an IPv6 literal goes in brackets on every port,
+/// since a server reads the first colon of a bare one as the start of the port.
+pub fn host_header(host: &str, port: u16) -> String {
+    let h = if host.contains(':') { format!("[{host}]") } else { host.to_string() };
+    if port == 443 { h } else { format!("{h}:{port}") }
 }
 
 /// An IPv6 literal with its zone ("fe80::1%12") keeps the zone as its scope id.
