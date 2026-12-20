@@ -36,7 +36,8 @@ list can hide that a newer version exists. It cannot make a changed file pass.
 Settings in `%APPDATA%\com.tedkj.vibedns`, and the last 50 lookups in `history.json` in
 `%LOCALAPPDATA%\com.tedkj.vibedns`. Run from a USB stick (or with a file named `portable` next to
 the exe) it keeps them in `VibeDNS-data` beside the exe instead, and writes nothing to the PC's
-profile or registry. Windows itself still records that a program ran (Prefetch, recent-programs
+profile or registry. A copy on the drive that holds Windows or your AppData folder is never taken
+for a stick: only a file named `portable` makes it portable. Windows itself still records that a program ran (Prefetch, recent-programs
 lists), and a cache flush you ask for empties Windows' DNS cache as it does installed. On a stick
 that can't be written, the saved settings are read and changes last until VibeDNS closes.
 
