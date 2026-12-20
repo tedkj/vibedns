@@ -794,7 +794,8 @@ pub fn execute(args: &[OsString], s: &Services) -> (String, i32) {
             Ok(j) => Outcome::ok(j),
             Err(f) => Outcome::fail(f),
         },
-        Line::History { private } => match own_here(&s.paths.local_data).and_then(|()| not_a_link(s)) {
+        // A portable copy's link is named first, whatever kind it is (`read_prefs`'s order).
+        Line::History { private } => match not_a_link(s).and_then(|()| own_here(&s.paths.local_data)) {
             Ok(()) => history_cmd(private, s, call),
             Err(f) => Outcome::fail(f),
         },
@@ -810,16 +811,18 @@ pub fn execute(args: &[OsString], s: &Services) -> (String, i32) {
 /// (`Prefs::sanitized`), defaults when the file is missing, damaged or unreadable, and which; with
 /// the folder that is a link when that is why they were not read.
 fn read_prefs(s: &Services) -> (crate::Prefs, &'static str, Option<PathBuf>) {
+    // A portable copy's VibeDNS-data that is a link, or has one as its config or local, is never
+    // read through: the defaults, still `unreadable` as 0.2.5 said, and the link, so the result
+    // can name it (`link_note`, `saved_not_read`) apart from a locked or damaged file. Asked
+    // first, so a symbolic link or a junction onto a share, which the walk below cannot place on
+    // this PC, is still called a link.
+    if let Some(link) = s.portable.as_deref().and_then(crate::portable::data_link) {
+        return (crate::Prefs::default(), "unreadable", Some(link));
+    }
     // A settings folder that is not on this PC (a profile kept on a server) is never opened: the
     // defaults, and the result says so (`not_read`, `off_pc_note`).
     if !guard::on_this_pc(&s.paths.config) {
         return (crate::Prefs::default(), "not_read", None);
-    }
-    // A portable copy's VibeDNS-data that is a link, or has one as its config or local, is never
-    // read through: the defaults, still `unreadable` as 0.2.5 said, and the link, so the result
-    // can name it (`link_note`, `saved_not_read`) apart from a locked or damaged file.
-    if let Some(link) = s.portable.as_deref().and_then(crate::portable::data_link) {
-        return (crate::Prefs::default(), "unreadable", Some(link));
     }
     let path = s.paths.config.join("prefs.json");
     let Ok(c) = guard::check_path(&path, &s.cwd, s) else { return (crate::Prefs::default(), "unreadable", None) };
@@ -1621,10 +1624,13 @@ const PREFS_LOCK: &str = "prefs.json.lock";
 /// handle (the bytes parsed are the bytes changed) and written by it. Damaged, garbled or over the
 /// cap: refused, never written over (the window keeps such a file aside and says so).
 fn resolvers_change(ch: &Change, private: bool, s: &Services) -> Result<J, Failure> {
+    // A portable copy's link is named first, whatever kind it is (`read_prefs`'s order).
+    not_a_link(s)?;
     own_here(&s.paths.config)?;
     // A fresh portable copy has no `VibeDNS-data` yet, and the guard makes only the folders from
     // the settings folder down: the one above is made here (a stick that cannot be written fails
-    // at the guard below, with its own answer).
+    // at the guard below, with its own answer). Asked again after: a link put there meanwhile is
+    // still refused.
     if let Some(dir) = &s.portable {
         let _ = crate::portable::make_data_root(dir);
     }
