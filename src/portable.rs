@@ -24,9 +24,9 @@ pub enum Mode {
     Installed,
     /// Portable, settings beside the exe.
     Portable { dir: PathBuf },
-    /// Portable, but the exe's folder cannot be written: what is saved is read, changes stay in
-    /// memory.
-    ReadOnly { dir: PathBuf },
+    /// Portable, but the exe's folder cannot be written, or `link` (found at start) is a link at
+    /// or right under the data folder: what is saved is read, changes stay in memory.
+    ReadOnly { dir: PathBuf, link: Option<PathBuf> },
 }
 
 impl Mode {
@@ -38,7 +38,7 @@ impl Mode {
     pub fn dir(&self) -> Option<&Path> {
         match self {
             Mode::Installed => None,
-            Mode::Portable { dir } | Mode::ReadOnly { dir } => Some(dir),
+            Mode::Portable { dir } | Mode::ReadOnly { dir, .. } => Some(dir),
         }
     }
 
@@ -223,22 +223,31 @@ pub fn portable_dir(exe: &Path) -> Option<PathBuf> {
 }
 
 /// The mode for an exe at `exe` (its final path). The window's alone: it writes a probe file. A
-/// `VibeDNS-data` that is a link counts as a folder that cannot be written: nothing is written
-/// through it.
+/// `VibeDNS-data` that is a link, or has a link as its `config` or `local`, counts as a folder
+/// that cannot be written: nothing is written through it (the window still reads what it finds
+/// there). Asked at start only.
 pub fn detect(exe: &Path) -> Mode {
     let Some(dir) = portable_dir(exe) else { return Mode::Installed };
-    if !data_root_is_link(&dir) && writable(&dir) { Mode::Portable { dir } } else { Mode::ReadOnly { dir } }
+    let link = data_link(&dir);
+    if link.is_none() && writable(&dir) { Mode::Portable { dir } } else { Mode::ReadOnly { dir, link } }
 }
 
-/// Whether `<dir>\VibeDNS-data` is a link (a junction or a symbolic link). The shared guard takes
-/// no link from the settings folder down, but this one sits above it, where the guard goes through
-/// a junction to a local disk (a profile moved by one works): so the window and the command line
-/// refuse such a link themselves, or anyone holding the stick could send their writes into another
-/// folder.
+/// Whether `<dir>\VibeDNS-data`, or `config` or `local` right under it, is a link (`data_link`).
 pub fn data_root_is_link(dir: &Path) -> bool {
+    data_link(dir).is_some()
+}
+
+/// The first of `<dir>\VibeDNS-data`, its `config` and its `local` that is a link (a junction or a
+/// symbolic link), to name it. The shared guard takes no link from the settings folder down, but
+/// `VibeDNS-data` sits above it, where the guard goes through a junction to a local disk (a
+/// profile moved by one works), and the window writes its settings and history by plain paths: so
+/// the window and the command line refuse such a link themselves, or anyone holding the stick
+/// could send their writes into another folder.
+pub fn data_link(dir: &Path) -> Option<PathBuf> {
     use std::os::windows::fs::MetadataExt;
     const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-    std::fs::symlink_metadata(dir.join(DATA)).is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
+    let data = dir.join(DATA);
+    [data.clone(), data.join("config"), data.join("local")].into_iter().find(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0))
 }
 
 /// The app's folders of a portable copy.

@@ -353,7 +353,11 @@ impl App {
         let data = app.svc.place.dir().map(|d| text::shown_path(&d.join(crate::portable::DATA))).unwrap_or_default();
         ui.set_portable_tip(s(match &app.svc.place {
             crate::portable::Mode::Portable { .. } => format!("Settings and history are kept in {data}. {PORTABLE_TRACE}"),
-            crate::portable::Mode::ReadOnly { .. } => format!("{data} cannot be written: settings and history are kept until VibeDNS closes. {PORTABLE_TRACE}"),
+            // Read-only by a link at the data folder or right under it, though it can be written:
+            // the tip names the link instead of saying the folder cannot be written. The window
+            // still reads what it finds through the link; it only writes nothing there.
+            crate::portable::Mode::ReadOnly { link: Some(link), .. } => format!("{} is a link, so VibeDNS writes nothing there: changes are kept until VibeDNS closes. {PORTABLE_TRACE}", text::shown_path(link)),
+            crate::portable::Mode::ReadOnly { link: None, .. } => format!("{data} cannot be written: settings and history are kept until VibeDNS closes. {PORTABLE_TRACE}"),
             crate::portable::Mode::Installed => String::new(),
         }));
         app.wire(ui);
@@ -1293,6 +1297,8 @@ impl App {
                 self.toast(&format!("history.json was damaged: it is kept as {name}, and a new history starts."), ToastKind::Error, Some(k));
             }
             Loaded::Damaged { kept: None } => self.toast("history.json is damaged and could not be set aside: the history is not written this time.", ToastKind::Error, None),
+            // A read-only copy never writes the history, so it promises no write.
+            Loaded::Unreadable(e) if self.svc.place.read_only() => self.toast(&format!("history.json cannot be read right now ({}): new queries are kept until VibeDNS closes.", text::clean(&e, 120)), ToastKind::Error, None),
             Loaded::Unreadable(e) => self.toast(&format!("history.json cannot be read right now ({}): new queries are kept and written once it can be read.", text::clean(&e, 120)), ToastKind::Error, None),
         }
         self.refresh_history();

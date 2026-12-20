@@ -39,7 +39,10 @@ the exe) it keeps them in `VibeDNS-data` beside the exe instead, and writes noth
 profile or registry. A copy on the drive that holds Windows or your AppData folder is never taken
 for a stick: only a file named `portable` makes it portable. Windows itself still records that a program ran (Prefetch, recent-programs
 lists), and a cache flush you ask for empties Windows' DNS cache as it does installed. On a stick
-that can't be written, the saved settings are read and changes last until VibeDNS closes.
+that can't be written, the saved settings are read and changes last until VibeDNS closes. The same
+goes when `VibeDNS-data`, or `config` or `local` in it, is a link: the window still reads the
+settings and history saved there but writes nothing through the link, and the command line does not
+use that folder at all.
 
 Uninstalling removes the app's files, its Start menu shortcut and its entry in Installed apps. It
 leaves both folders, history included, so a reinstall finds them where they were. A `VibeDNS-data`

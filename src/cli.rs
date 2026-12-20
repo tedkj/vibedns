@@ -394,13 +394,14 @@ fn own_here(folder: &Path) -> Result<(), Failure> {
     Err(Failure::refused("VibeDNS's own folder is not on this PC (a profile kept on a server), so it was not opened.", PROFILE_OFF_PC).with_path(folder))
 }
 
-/// The refusal of a command that needs a portable copy's folders when its `VibeDNS-data` is a link
-/// (a junction or a symbolic link): the shared guard would go through it, so nothing there is
-/// opened.
+/// The refusal of a command that needs a portable copy's folders when its `VibeDNS-data`, or
+/// `config` or `local` in it, is a link (a junction or a symbolic link), naming the folder that is
+/// the link: the shared guard would go through the first, and the window's own files are behind
+/// the others, so nothing there is opened.
 fn not_a_link(s: &Services) -> Result<(), Failure> {
-    match &s.portable {
-        Some(dir) if crate::portable::data_root_is_link(dir) => Err(Failure::refused("VibeDNS-data beside the exe leads elsewhere through a link, which the command line never follows, so nothing was done.", "link").with_path(&dir.join(crate::portable::DATA))),
-        _ => Ok(()),
+    match s.portable.as_deref().and_then(crate::portable::data_link) {
+        Some(link) => Err(Failure::refused("VibeDNS-data beside the exe, or config or local in it, leads elsewhere through a link, which the command line never follows, so nothing was done.", "link").with_path(&link)),
+        None => Ok(()),
     }
 }
 
@@ -800,7 +801,8 @@ fn read_prefs(s: &Services) -> (crate::Prefs, &'static str) {
     if !guard::on_this_pc(&s.paths.config) {
         return (crate::Prefs::default(), "not_read");
     }
-    // A portable copy's VibeDNS-data that is a link is never read through: the defaults.
+    // A portable copy's VibeDNS-data that is a link, or has one as its config or local, is never
+    // read through: the defaults.
     if not_a_link(s).is_err() {
         return (crate::Prefs::default(), "unreadable");
     }
