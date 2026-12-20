@@ -156,8 +156,8 @@ const QUERY: Cmd = Cmd {
         "query example.com --server udp://192.168.1.2:5335 --server https://dns.example/dns-query --post",
         "query example.com --type TXT --dig --out answers.json",
     ],
-    result: "summary (the window's status line: the name asked, its type, how many resolvers, how many agree, who differs; never record data), question { name (dig's form, A-labels, ending in a dot), type, unicode (the name as typed when it is not ASCII, else null), ptr_of (the address whose reverse name was asked, else null), single_label (one label without a dot: Windows adds its search suffixes) }, resolvers_from (window: the window's set from its settings; default: its defaults, the settings file being missing or unreadable; options: --resolver and --server), settings_file, settings and settings_reason (only when the settings folder is not on this PC: settings not_read, settings_reason of settings_reason_values; the built-in defaults are used),flushed (true or false with --flush, else null), columns [ { id, kind, label, server { address (the IP asked; null until a host name is resolved), port, transport, host (a host name Windows resolved, else null), tls_name, url_host (DoH's Host), url_path (DoH; null when withheld), post, account_hidden } (null for Windows), status, error (no answer: why, in the engine's words, at most 400 characters), rcode (NOERROR, NXDOMAIN, SERVFAIL ...; null without an answer), flags { aa, tc, rd, ra, ad, cd } (null for Windows: it reports none), rtt_ms, setup_ms (a new connection's setup), via (UDP, \"UDP, truncated, retried over TCP\", DoT, DoH GET ...), records [ { name, ttl, type, data, truncated, undecoded, differs } ] (the answer section, RRSIG left out; data in dig's presentation, escaped, at most 4096 characters; differs: not in the most common answer), records_total, more (records were cut at 500), rrsigs, negative_ttl, ede [ { code, name, text } ], ede_total, nsid, verdict, differs { extra, missing, rcode } (null unless it differs), port53 (null, or a plain answer that looks intercepted next to the same resolver's validated DoT or DoH one), port53_note, windows { asked_as, status, not_decoded } (Windows' column only), dig (with --dig) } ], left_out (resolvers past the 8 columns), adapters_error (null, or why Windows did not list the adapters: their servers were not asked), majority (the column id of the most common answer, among the columns asked directly), agree, answered, windows_reason (why Windows' answer differs, when it does: the hosts file line, an NRPT rule, suffix search, Windows' own DoH, or that it is not known; else null), withheld. A column without an answer is a result, not an error: the command fails only on a wrong line, an unknown resolver id (not_found, state unknown_resolver; for a saved server custom/N when the settings were not read, state damaged, unreadable or profile_off_pc instead), or a flush that failed (partial, state flush_failed, the answers kept).",
-    values: &[("kind", KIND_VALUES), ("transport", TRANSPORT_VALUES), ("status", STATUS_VALUES), ("verdict", VERDICT_VALUES), ("port53", PORT53_VALUES), ("resolvers_from", FROM_VALUES), ("settings_file", SETTINGS_VALUES), ("settings_reason", &[PROFILE_OFF_PC])],
+    result: "summary (the window's status line: the name asked, its type, how many resolvers, how many agree, who differs; never record data), question { name (dig's form, A-labels, ending in a dot), type, unicode (the name as typed when it is not ASCII, else null), ptr_of (the address whose reverse name was asked, else null), single_label (one label without a dot: Windows adds its search suffixes) }, resolvers_from (window: the window's set from its settings; default: its defaults, the settings file being missing or unreadable; options: --resolver and --server), settings_file, settings and settings_reason (only when the settings were not read: settings not_read, settings_reason of settings_reason_values: profile_off_pc, the settings folder is not on this PC; link, a portable copy's VibeDNS-data, or config or local in it, is a link, named in settings_link; the built-in defaults are used),flushed (true or false with --flush, else null), columns [ { id, kind, label, server { address (the IP asked; null until a host name is resolved), port, transport, host (a host name Windows resolved, else null), tls_name, url_host (DoH's Host), url_path (DoH; null when withheld), post, account_hidden } (null for Windows), status, error (no answer: why, in the engine's words, at most 400 characters), rcode (NOERROR, NXDOMAIN, SERVFAIL ...; null without an answer), flags { aa, tc, rd, ra, ad, cd } (null for Windows: it reports none), rtt_ms, setup_ms (a new connection's setup), via (UDP, \"UDP, truncated, retried over TCP\", DoT, DoH GET ...), records [ { name, ttl, type, data, truncated, undecoded, differs } ] (the answer section, RRSIG left out; data in dig's presentation, escaped, at most 4096 characters; differs: not in the most common answer), records_total, more (records were cut at 500), rrsigs, negative_ttl, ede [ { code, name, text } ], ede_total, nsid, verdict, differs { extra, missing, rcode } (null unless it differs), port53 (null, or a plain answer that looks intercepted next to the same resolver's validated DoT or DoH one), port53_note, windows { asked_as, status, not_decoded } (Windows' column only), dig (with --dig) } ], left_out (resolvers past the 8 columns), adapters_error (null, or why Windows did not list the adapters: their servers were not asked), majority (the column id of the most common answer, among the columns asked directly), agree, answered, windows_reason (why Windows' answer differs, when it does: the hosts file line, an NRPT rule, suffix search, Windows' own DoH, or that it is not known; else null), withheld. A column without an answer is a result, not an error: the command fails only on a wrong line, an unknown resolver id (not_found, state unknown_resolver; for a saved server custom/N when the settings were not read, state damaged, unreadable, profile_off_pc or link, with error.path the folder that is the link, instead), or a flush that failed (partial, state flush_failed, the answers kept).",
+    values: &[("kind", KIND_VALUES), ("transport", TRANSPORT_VALUES), ("status", STATUS_VALUES), ("verdict", VERDICT_VALUES), ("port53", PORT53_VALUES), ("resolvers_from", FROM_VALUES), ("settings_file", SETTINGS_VALUES), ("settings_reason", &[PROFILE_OFF_PC, "link"])],
     ..Cmd::EMPTY
 };
 
@@ -184,8 +184,8 @@ const RESOLVERS: Cmd = Cmd {
         Opt::flag("--post", "add: a DoH server asked by POST instead of GET."),
     ],
     examples: &["resolvers", "resolvers --out resolvers.json", "resolvers add tls://dns.example@192.0.2.10", "resolvers add udp://192.168.1.2:5335", "resolvers remove custom/3"],
-    result: "Listing: summary (counts), resolvers_from, settings_file, settings and settings_reason (only when the settings folder is not on this PC: settings not_read, settings_reason of settings_reason_values; the built-in defaults are used),columns [ { id, kind, label, server } ] (what query asks without --resolver and --server, Windows first, at most 8), left_out, adapters [ { name, servers [ address ], suffix, global_v6 } ] (up and not loopback), adapters_total, more, adapters_error (null, or why Windows did not list them), presets [ { id, on } ] (all 24: provider, transport, family), customs [ { id, transport, address, port, tls_name, url_host, url_path, post, on, account_hidden } ] (saved in the window, at most 16), withheld. The ids are what query's --resolver takes. add and remove: summary, server { as customs' rows } (the server added, or the one taken away), on (add: switched on; off when the 8 columns are full, as the window says). prefs.json is read afresh and written whole (the window's change onto it); one that is damaged is never written over. Refused: full (16 saved servers), damaged, not_found (state unknown_resolver: remove of an id there is not), busy (state prefs_busy: the window or another command line is saving the settings). A VibeDNS window that is open meanwhile shows its own list until it is opened again, and saves its changes one at a time onto the file as it then is: a switch changes only that switch, an add puts one server beside the saved ones (on the next free id when its own is taken: until that window is opened again, its switch for that server then switches the server saved under the id the window gave it), and a remove takes away only the server it removes.",
-    values: &[("kind", KIND_VALUES), ("transport", TRANSPORT_VALUES), ("resolvers_from", FROM_VALUES), ("settings_file", SETTINGS_VALUES), ("settings_reason", &[PROFILE_OFF_PC])],
+    result: "Listing: summary (counts), resolvers_from, settings_file, settings and settings_reason (only when the settings were not read: settings not_read, settings_reason of settings_reason_values: profile_off_pc, the settings folder is not on this PC; link, a portable copy's VibeDNS-data, or config or local in it, is a link, named in settings_link; the built-in defaults are used),columns [ { id, kind, label, server } ] (what query asks without --resolver and --server, Windows first, at most 8), left_out, adapters [ { name, servers [ address ], suffix, global_v6 } ] (up and not loopback), adapters_total, more, adapters_error (null, or why Windows did not list them), presets [ { id, on } ] (all 24: provider, transport, family), customs [ { id, transport, address, port, tls_name, url_host, url_path, post, on, account_hidden } ] (saved in the window, at most 16), withheld. The ids are what query's --resolver takes. add and remove: summary, server { as customs' rows } (the server added, or the one taken away), on (add: switched on; off when the 8 columns are full, as the window says). prefs.json is read afresh and written whole (the window's change onto it); one that is damaged is never written over. Refused: full (16 saved servers), damaged, not_found (state unknown_resolver: remove of an id there is not), busy (state prefs_busy: the window or another command line is saving the settings). A VibeDNS window that is open meanwhile shows its own list until it is opened again, and saves its changes one at a time onto the file as it then is: a switch changes only that switch, an add puts one server beside the saved ones (on the next free id when its own is taken: until that window is opened again, its switch for that server then switches the server saved under the id the window gave it), and a remove takes away only the server it removes.",
+    values: &[("kind", KIND_VALUES), ("transport", TRANSPORT_VALUES), ("resolvers_from", FROM_VALUES), ("settings_file", SETTINGS_VALUES), ("settings_reason", &[PROFILE_OFF_PC, "link"])],
     ..Cmd::EMPTY
 };
 
@@ -380,6 +380,19 @@ fn off_pc_note(result: &mut J, settings: &str, clause: &str) {
     }
     result.set("settings", "not_read");
     result.set("settings_reason", PROFILE_OFF_PC);
+    let summary = result.get("summary").and_then(J::as_str).unwrap_or_default().to_string();
+    result.set("summary", format!("{summary}{clause}"));
+}
+
+/// What query and resolvers add when a portable copy's settings were not read because its
+/// VibeDNS-data, or config or local in it, is a link (`read_prefs` gave it): `settings` not_read,
+/// `settings_reason` link and `settings_link` (that folder) beside the answer, and one clause
+/// after the summary, so a link is told apart from a locked or damaged file.
+fn link_note(result: &mut J, link: Option<&Path>, clause: &str) {
+    let Some(link) = link else { return };
+    result.set("settings", "not_read");
+    result.set("settings_reason", "link");
+    result.set("settings_link", core::lossy_os(link.as_os_str()).0);
     let summary = result.get("summary").and_then(J::as_str).unwrap_or_default().to_string();
     result.set("summary", format!("{summary}{clause}"));
 }
@@ -794,28 +807,31 @@ pub fn execute(args: &[OsString], s: &Services) -> (String, i32) {
 
 /// prefs.json read only, through the path rule and the capped reader, parsed here (the window's
 /// store sets a garbled file aside: never used here): the window's prefs as the window cleans them
-/// (`Prefs::sanitized`), defaults when the file is missing, damaged or unreadable, and which.
-fn read_prefs(s: &Services) -> (crate::Prefs, &'static str) {
+/// (`Prefs::sanitized`), defaults when the file is missing, damaged or unreadable, and which; with
+/// the folder that is a link when that is why they were not read.
+fn read_prefs(s: &Services) -> (crate::Prefs, &'static str, Option<PathBuf>) {
     // A settings folder that is not on this PC (a profile kept on a server) is never opened: the
     // defaults, and the result says so (`not_read`, `off_pc_note`).
     if !guard::on_this_pc(&s.paths.config) {
-        return (crate::Prefs::default(), "not_read");
+        return (crate::Prefs::default(), "not_read", None);
     }
     // A portable copy's VibeDNS-data that is a link, or has one as its config or local, is never
-    // read through: the defaults.
-    if not_a_link(s).is_err() {
-        return (crate::Prefs::default(), "unreadable");
+    // read through: the defaults, still `unreadable` as 0.2.5 said, and the link, so the result
+    // can name it (`link_note`, `saved_not_read`) apart from a locked or damaged file.
+    if let Some(link) = s.portable.as_deref().and_then(crate::portable::data_link) {
+        return (crate::Prefs::default(), "unreadable", Some(link));
     }
     let path = s.paths.config.join("prefs.json");
-    let Ok(c) = guard::check_path(&path, &s.cwd, s) else { return (crate::Prefs::default(), "unreadable") };
-    match guard::read_capped(&c, PREFS_CAP) {
+    let Ok(c) = guard::check_path(&path, &s.cwd, s) else { return (crate::Prefs::default(), "unreadable", None) };
+    let (prefs, settings) = match guard::read_capped(&c, PREFS_CAP) {
         Ok(b) => match serde_json::from_slice::<crate::Prefs>(&b) {
             Ok(p) => (p.sanitized(), "read"),
             Err(_) => (crate::Prefs::default(), "damaged"),
         },
         Err(guard::ReadRefusal::Missing) => (crate::Prefs::default(), "missing"),
         Err(_) => (crate::Prefs::default(), "unreadable"),
-    }
+    };
+    (prefs, settings, None)
 }
 
 // ---------- private parts of saved servers ----------
@@ -986,8 +1002,12 @@ fn unknown_resolver(typed: &str) -> Failure {
 
 /// A saved server asked for (`custom/N`) when the settings that hold the saved servers were not
 /// read: why, in the settings' own state, rather than calling the id unknown. None when they were
-/// read or are simply missing (then there are no saved servers, and the id is unknown).
-fn saved_not_read(settings: &str, typed: &str) -> Option<Failure> {
+/// read or are simply missing (then there are no saved servers, and the id is unknown). A portable
+/// copy's folder that is a link (`link`) is named as `resolvers add` names it.
+fn saved_not_read(settings: &str, link: Option<&Path>, typed: &str) -> Option<Failure> {
+    if let Some(link) = link {
+        return Some(Failure::new("not_found", "VibeDNS-data beside the exe, or config or local in it, leads elsewhere through a link, which the command line never follows, so the saved servers were not read and that resolver was not asked.").with_state("link").with_value(OsStr::new(typed)).with_path(link));
+    }
     let (state, why) = match settings {
         "damaged" => ("damaged", "VibeDNS's settings file is damaged"),
         "unreadable" => ("unreadable", "VibeDNS's settings could not be read"),
@@ -1001,7 +1021,7 @@ fn saved_not_read(settings: &str, typed: &str) -> Option<Failure> {
 /// no `--resolver` or `--server` is given, else Windows first and those, in order, each once; at
 /// most `MAX_COLUMNS`, the rest counted. An id this PC does not have is `not_found`, before
 /// anything is asked.
-fn plan(l: &QueryLine, adapters: &[Adapter], prefs: &crate::Prefs, settings: &str) -> Result<(Vec<Planned>, usize, &'static str), Failure> {
+fn plan(l: &QueryLine, adapters: &[Adapter], prefs: &crate::Prefs, settings: &str, link: Option<&Path>) -> Result<(Vec<Planned>, usize, &'static str), Failure> {
     let fits = |c: &Column| match (l.family, c.server.as_ref()) {
         (Family::V4, Some(s)) => s.addr.is_ipv4(),
         (Family::V6, Some(s)) => s.addr.is_ipv6(),
@@ -1039,7 +1059,7 @@ fn plan(l: &QueryLine, adapters: &[Adapter], prefs: &crate::Prefs, settings: &st
             }
             Pick::Custom(n) => match prefs.customs.iter().find(|c| c.id == *n).and_then(|c| c.column().ok()) {
                 Some(c) => push_column(&mut all, c),
-                None => return Err(saved_not_read(settings, typed).unwrap_or_else(|| unknown_resolver(typed))),
+                None => return Err(saved_not_read(settings, link, typed).unwrap_or_else(|| unknown_resolver(typed))),
             },
         }
     }
@@ -1261,8 +1281,8 @@ fn column_json(p: &Planned, c: &Column, o: &ask::Outcome, verdict: &Verdict, por
 fn query_cmd(l: &QueryLine, s: &Services) -> Outcome<J> {
     let adapters = s.win.adapters();
     let list: &[Adapter] = adapters.as_deref().unwrap_or(&[]);
-    let (prefs, settings) = read_prefs(s);
-    let (planned, left_out, from) = match plan(l, list, &prefs, settings) {
+    let (prefs, settings, link) = read_prefs(s);
+    let (planned, left_out, from) = match plan(l, list, &prefs, settings, link.as_deref()) {
         Ok(x) => x,
         Err(f) => return Outcome::fail(f),
     };
@@ -1316,6 +1336,7 @@ fn query_cmd(l: &QueryLine, s: &Services) -> Outcome<J> {
         ],
     );
     off_pc_note(&mut result, settings, " · the window's saved servers were not read (its settings folder is not on this PC)");
+    link_note(&mut result, link.as_deref(), " · the window's saved servers were not read (VibeDNS-data, or a folder in it, is a link the command line does not follow)");
     match flushed {
         Some(Err(e)) => Outcome { result: Some(result), error: Some(Failure::new("partial", "The answers are in, but Windows' DNS cache could not be flushed first.").with_state("flush_failed").with_detail(text::clean(&e, ERROR_CAP))) },
         _ => Outcome::ok(result),
@@ -1517,9 +1538,9 @@ fn custom_json(c: &Custom, on: bool, private: bool) -> J {
 fn resolvers_cmd(private: bool, s: &Services) -> J {
     let adapters = s.win.adapters();
     let list: &[Adapter] = adapters.as_deref().unwrap_or(&[]);
-    let (prefs, settings) = read_prefs(s);
+    let (prefs, settings, link) = read_prefs(s);
     let l = QueryLine { q: Question { labels: Vec::new(), qtype: 1, typed: String::new(), unicode: None, ptr_of: None, single_label: false, absolute: true }, picks: Vec::new(), servers: Vec::new(), family: Family::Auto, cd: false, flush: false, dig: false, private };
-    let (planned, left_out, from) = plan(&l, list, &prefs, settings).unwrap_or_default();
+    let (planned, left_out, from) = plan(&l, list, &prefs, settings, link.as_deref()).unwrap_or_default();
     let columns: Vec<J> = planned
         .iter()
         .map(|p| {
@@ -1566,6 +1587,7 @@ fn resolvers_cmd(private: bool, s: &Services) -> J {
         ],
     );
     off_pc_note(&mut result, settings, " The window's saved settings were not read (its settings folder is not on this PC), so these are the defaults.");
+    link_note(&mut result, link.as_deref(), " The window's saved settings were not read (VibeDNS-data, or a folder in it, is a link the command line does not follow), so these are the defaults.");
     result
 }
 
