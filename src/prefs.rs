@@ -131,7 +131,7 @@ pub const CROSS_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 /// is not one the guard holds or can make, such as a profile on a server, or a link, a
 /// folder or a file with another name sits at the lock's name): the write goes on unlocked, as
 /// before, since the command line refuses to change the file then.
-fn cross_lock(path: &Path, stopped: &AtomicBool) -> Option<Option<crate::cli_guard::Lock>> {
+pub(crate) fn cross_lock(path: &Path, stopped: &AtomicBool) -> Option<Option<crate::cli_guard::Lock>> {
     use crate::cli_guard as guard;
     let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else { return Some(None) };
     let mut lock_name = name.to_os_string();
