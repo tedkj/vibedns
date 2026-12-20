@@ -1422,6 +1422,8 @@ fn trace_cmd(l: &TraceLine, s: &Services) -> Outcome<J> {
     let deadline = Instant::now() + s.trace_limit;
     let mut walks: Vec<Walk> = Vec::new();
     let mut q = l.q.clone();
+    // A CNAME the time limit left unfollowed: the walk itself ended, but the run did not.
+    let mut follow_cut = false;
     loop {
         let w = walk(&q, v6, start, deadline, s);
         let next = match &w.end {
@@ -1431,11 +1433,12 @@ fn trace_cmd(l: &TraceLine, s: &Services) -> Outcome<J> {
         walks.push(w);
         let Some(t) = next else { break };
         if Instant::now() >= deadline {
+            follow_cut = true;
             break;
         }
         q = Question { labels: t, qtype: q.qtype, typed: String::new(), unicode: None, ptr_of: None, single_label: false, absolute: true };
     }
-    let stopped = walks.iter().any(|w| w.stopped);
+    let stopped = follow_cut || walks.iter().any(|w| w.stopped);
     let first = &walks[0];
     let last = &walks[walks.len() - 1];
     let queries: usize = walks.iter().map(|w| w.queries).sum();
