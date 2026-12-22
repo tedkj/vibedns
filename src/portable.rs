@@ -242,12 +242,11 @@ pub fn data_root_is_link(dir: &Path) -> bool {
 /// `VibeDNS-data` sits above it, where the guard goes through a junction to a local disk (a
 /// profile moved by one works), and the window writes its settings and history by plain paths: so
 /// the window and the command line refuse such a link themselves, or anyone holding the stick
-/// could send their writes into another folder.
+/// could send their writes into another folder. The folders OneDrive and other sync programs keep
+/// carry a reparse point too, but name no other place: std calls only the first two a symlink.
 pub fn data_link(dir: &Path) -> Option<PathBuf> {
-    use std::os::windows::fs::MetadataExt;
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
     let data = dir.join(DATA);
-    [data.clone(), data.join("config"), data.join("local")].into_iter().find(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0))
+    [data.clone(), data.join("config"), data.join("local")].into_iter().find(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()))
 }
 
 /// The app's folders of a portable copy.
