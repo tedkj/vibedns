@@ -125,21 +125,22 @@ pub const CROSS_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// The lock beside `path` (`<name>.lock`, the one the command line takes: the guard's
 /// `lock_or_busy_at` through the folder held as itself), waited for at most `CROSS_WAIT`.
-/// `Some(Some(lock))`: held until it drops; `None`: not taken within the wait (another holds it,
-/// or its holder is just letting go of it: the guard answers `Busy` for both, and every answer but
-/// the ones below is tried again within the wait); `Some(None)`: it can never be taken (the folder
+/// `Ok(Some(lock))`: held until it drops; `Err`: not taken within the wait, with what Windows said
+/// last, or None when another holds it, or its holder is just letting go of it (the guard answers
+/// `Busy` for both), or `stopped` (every answer but the ones below is tried again within the
+/// wait); `Ok(None)`: it can never be taken (the folder
 /// is not one the guard holds or can make, such as a profile on a server, or a link, a
 /// folder or a file with another name sits at the lock's name): the write goes on unlocked, as
 /// before, since the command line refuses to change the file then.
-pub(crate) fn cross_lock(path: &Path, stopped: &AtomicBool) -> Option<Option<crate::cli_guard::Lock>> {
+pub(crate) fn cross_lock(path: &Path, stopped: &AtomicBool) -> Result<Option<crate::cli_guard::Lock>, Option<std::io::Error>> {
     use crate::cli_guard as guard;
-    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else { return Some(None) };
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else { return Ok(None) };
     let mut lock_name = name.to_os_string();
     lock_name.push(".lock");
-    let Some(lock_name) = lock_name.to_str().map(str::to_string) else { return Some(None) };
+    let Some(lock_name) = lock_name.to_str().map(str::to_string) else { return Ok(None) };
     let start = std::time::Instant::now();
     if stopped.load(Ordering::SeqCst) {
-        return None;
+        return Err(None);
     }
     // The folder is held once for the whole wait (made when missing, so the very first save of a
     // fresh profile takes the lock too: unlocked, a first change and a command line's change at
@@ -153,20 +154,22 @@ pub(crate) fn cross_lock(path: &Path, stopped: &AtomicBool) -> Option<Option<cra
     if let Some(up) = dir.parent() {
         let _ = std::fs::create_dir(up);
     }
-    let Ok(folder) = guard::own_folder(dir, &[], true) else { return Some(None) };
+    let Ok(folder) = guard::own_folder(dir, &[], true) else { return Ok(None) };
     loop {
         // Stopped (the exit gave up): no lock is taken any more.
         if stopped.load(Ordering::SeqCst) {
-            return None;
+            return Err(None);
         }
-        match folder.lock_or_busy(&lock_name) {
-            Ok(l) => return Some(Some(l)),
-            Err(guard::AtError::Link | guard::AtError::NotAFile | guard::AtError::NotAFolder | guard::AtError::Name) => return Some(None),
-            Err(_) => {}
-        }
+        let refused = match folder.lock_or_busy(&lock_name) {
+            Ok(l) => return Ok(Some(l)),
+            Err(guard::AtError::Link | guard::AtError::NotAFile | guard::AtError::NotAFolder | guard::AtError::Name) => return Ok(None),
+            Err(guard::AtError::Io(e)) => Some(e),
+            Err(guard::AtError::Missing) => Some(std::io::ErrorKind::NotFound.into()),
+            Err(guard::AtError::Busy | guard::AtError::Exists) => None,
+        };
         let waited = start.elapsed();
         if waited >= CROSS_WAIT {
-            return None;
+            return Err(refused);
         }
         let pause = if waited < std::time::Duration::from_secs(1) { 20 } else { 100 };
         std::thread::sleep(std::time::Duration::from_millis(pause));
@@ -372,7 +375,7 @@ impl<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + Send + 'sta
         if self.stopped() {
             return;
         }
-        let Some(_held) = cross_lock(&self.path, &self.stopped) else { return };
+        let Ok(_held) = cross_lock(&self.path, &self.stopped) else { return };
         // The exit may have given up while this waited for the lock: nothing more is done.
         if self.stopped() {
             return;

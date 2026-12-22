@@ -113,10 +113,12 @@ pub fn update(path: &Path, change: impl FnOnce(&mut HistoryFile)) -> Result<(His
     let _w = WRITE.lock().unwrap_or_else(|e| e.into_inner());
     // Another window may write the file at the same moment: the lock beside it (as prefs.json
     // has) keeps each read, change and write whole, so one window's rename never replaces a file
-    // without the other's new entry. Not had within the wait: Err, and the caller tries again.
-    let Some(_held) = crate::prefs::cross_lock(path, &std::sync::atomic::AtomicBool::new(false)) else {
-        return Err("history.json is being written by another VibeDNS window right now, so the query was not added to it yet.".into());
-    };
+    // without the other's new entry. Not had within the wait: Err, and the caller tries again. A
+    // folder that takes no new file says what Windows said, as the write itself would.
+    let _held = crate::prefs::cross_lock(path, &std::sync::atomic::AtomicBool::new(false)).map_err(|e| match e {
+        None => "history.json is being written by another VibeDNS window right now, so the query was not added to it yet.".to_string(),
+        Some(e) => format!("The history could not be saved: {e}"),
+    })?;
     let (mut f, kept) = match load(path) {
         Loaded::Fresh => (HistoryFile::default(), None),
         Loaded::Read(f) => (f, None),
