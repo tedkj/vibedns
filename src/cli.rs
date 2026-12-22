@@ -27,10 +27,10 @@
 //! values only, as the engine writes it down for the window (dig's escapes: controls, bidi and
 //! invisible characters as `\DDD`), capped in count and length; `summary` never quotes it.
 //!
-//! Private: the account part of a saved server's name (`abc123.dns.nextdns.io`, DoT) and a
-//! saved DoH URL beyond its host, everywhere they could show (labels, the server fields, error
-//! texts, the dig text), and the history's labels; `--private` shows them. A `--server` the caller
-//! typed is the caller's own text and shown as given.
+//! Private: the account part of a saved server's name (`abc123.dns.nextdns.io`, a DoT name or a
+//! DoH URL's host) and a saved DoH URL's path, everywhere they could show (labels, the server
+//! fields, error texts, the dig text), and the history's labels; `--private` shows them. A
+//! `--server` the caller typed is the caller's own text and shown as given.
 //!
 //! The family's shared plumbing does the rest (`cli_core`: the command table below is what the
 //! parser takes and what `help` says, the envelope, `--out` checked before any work, the panic
@@ -145,7 +145,7 @@ const QUERY: Cmd = Cmd {
         Opt::value("--family", Type::Words(&["auto", "4", "6"]), Def::Text("auto"), "Which adapter DNS servers are asked (4: IPv4 ones, 6: IPv6 ones, auto: all), and which address of a public resolver an id without /4 or /6 asks (auto and 4: IPv4)."),
         Opt::flag("--flush", "Flush Windows' DNS cache first (what ipconfig /flushdns does, no administrator rights needed), then ask: Windows' column is then what Windows finds afresh. The one change this command line makes on the PC; nothing is lost (the cache fills again)."),
         Opt::flag("--dig", "Also give each column's full response in dig's text (the window's detail panel and Copy): header, flags, every section. Records are capped there as in records."),
-        core::private("Show the account part of a saved server's name (abc123.dns.nextdns.io: withheld as *.dns.nextdns.io) and a saved DoH URL's path (url_path), and the path of Windows' own DoH template in windows_reason. Without it they are withheld (withheld lists them, account_hidden marks the server)."),
+        core::private("Show the account part of a saved server's name, a DoH URL's host too (abc123.dns.nextdns.io: withheld as *.dns.nextdns.io), and a saved DoH URL's path (url_path), and the path of Windows' own DoH template in windows_reason. Without it they are withheld (withheld lists them, account_hidden marks the server)."),
     ],
     examples: &[
         "query example.com",
@@ -871,7 +871,7 @@ fn add_name(m: &mut Mask, name: &str) {
     }
 }
 
-/// A saved server's mask: its address when that is a host name, its DoT name, its DoH path.
+/// A saved server's mask: its address when that is a host name, its DoT name, its DoH host and path.
 fn mask_for(c: &Custom) -> Mask {
     let mut m = Mask::default();
     add_name(&mut m, &c.address);
@@ -879,8 +879,9 @@ fn mask_for(c: &Custom) -> Mask {
         add_name(&mut m, &c.tls_name);
     }
     m.path_hidden = c.proto == Proto::Doh;
-    if m.path_hidden {
-        m.path = crate::transport::doh_url(&c.url).map(|(_, _, p)| p).unwrap_or_default();
+    if m.path_hidden && let Ok((host, _, path)) = crate::transport::doh_url(&c.url) {
+        add_name(&mut m, &host);
+        m.path = path;
     }
     m
 }
@@ -923,10 +924,17 @@ impl Mask {
         for (full, shown) in &self.names {
             t = replace_ci(&t, full, shown);
             if let Some(first) = full.split('.').next().filter(|f| !f.is_empty()) {
-                t = replace_ci(&t, &format!("{first}."), "*.");
+                // Around the shown forms, not in them: `dns.` is in `*.nextdns.io` too.
+                t = t.split(shown.as_str()).map(|p| replace_ci(p, &format!("{first}."), "*.")).collect::<Vec<_>>().join(shown);
             }
         }
         t
+    }
+
+    /// A DoH URL's host (with its port): the hidden names alone, since a part of the path can be
+    /// a word of the host too.
+    fn url_host(&self, h: &str) -> String {
+        self.names.iter().fold(h.to_string(), |t, (full, shown)| replace_ci(&t, full, shown))
     }
 
     fn column(&self, c: &Column) -> Column {
@@ -1173,7 +1181,7 @@ fn server_json(c: &Column, o: &ask::Outcome, m: &Mask) -> J {
         "transport" => resolvers::proto_key(s.proto),
         "host" => c.resolve.as_ref().map(|(h, _)| h.clone()),
         "tls_name" => (!s.tls_name.is_empty()).then(|| s.tls_name.clone()),
-        "url_host" => doh.then(|| s.host.clone()),
+        "url_host" => doh.then(|| m.url_host(&s.host)),
         "url_path" => (doh && !m.path_hidden).then(|| s.path.clone()),
         "post" => doh.then_some(s.post),
         "account_hidden" => m.hidden(),
@@ -1522,7 +1530,7 @@ fn trace_cmd(l: &TraceLine, s: &Services) -> Outcome<J> {
 fn custom_json(c: &Custom, on: bool, private: bool) -> J {
     let m = if private { Mask::default() } else { mask_for(c) };
     let doh = (c.proto == Proto::Doh).then(|| crate::transport::doh_url(&c.url).ok()).flatten();
-    let url_host = doh.as_ref().map(|(h, p, _)| resolvers::host_header(h, *p));
+    let url_host = doh.as_ref().map(|(h, p, _)| m.url_host(&resolvers::host_header(h, *p)));
     obj! {
         "id" => c.column_id(),
         "transport" => resolvers::proto_key(c.proto),

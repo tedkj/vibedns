@@ -83,8 +83,9 @@ multicast or broadcast address: it makes this PC send DNS packets to the server 
 window's own servers do. Record data is whatever the zone's owner wrote:
 it comes in dig's escaped form (control, bidirectional and invisible characters as `\DDD`), at most
 4 096 characters a record and 500 records a list, and `summary` never quotes it. The account part
-of a saved server's name (`abc123.dns.nextdns.io` shows as `*.dns.nextdns.io`), a saved DoH URL's
-path and the history's labels are withheld unless you add `--private`.
+of a saved server's name, a DoH URL's host too (`abc123.dns.nextdns.io` shows as
+`*.dns.nextdns.io`), a saved DoH URL's path and the history's labels are withheld unless you add
+`--private`.
 
 A real run, trimmed where it says `...`:
 
