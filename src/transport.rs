@@ -470,6 +470,7 @@ impl System {
         let resp = match read_response(conn, DOH_CAP) {
             Ok(r) => r,
             Err(HttpError::Closed) => return Err(Fail::Gone(format!("{} closed the connection without an answer.", server.addr))),
+            Err(HttpError::Dropped(e)) => return Err(Fail::Gone(io_text(&e, server, "read the answer"))),
             Err(HttpError::Io(e)) if timed_out(&e) => return Err(Fail::Final(self.late(server))),
             Err(HttpError::Io(e)) => return Err(Fail::Final(io_text(&e, server, "read the answer"))),
             Err(HttpError::Bad(t)) => return Err(Fail::Final(format!("{} sent a broken HTTP answer: {t}", server.addr))),
@@ -624,6 +625,9 @@ pub struct Http {
 pub enum HttpError {
     /// The connection closed before a status line.
     Closed,
+    /// The connection broke before a byte of the answer (a reset, or a close without TLS's own
+    /// goodbye), as an idle one the server let go of does; never a timeout.
+    Dropped(std::io::Error),
     Io(std::io::Error),
     Bad(String),
 }
@@ -708,10 +712,12 @@ pub fn read_response<R: Read>(r: &mut R, cap: usize) -> Result<Http, HttpError> 
     // Interim responses (100 Continue, 103 Early Hints) come before the real one: skipped.
     let mut interim = 0;
     let (status, reason, length, chunked, mut close, ctype) = loop {
-        let status_line = match b.head_line()? {
-            Some(l) => l,
-            None if interim == 0 && b.buf.is_empty() => return Err(HttpError::Closed),
-            None => return Err(HttpError::Bad("the status line is cut off".into())),
+        let status_line = match b.head_line() {
+            Ok(Some(l)) => l,
+            Ok(None) if interim == 0 && b.buf.is_empty() => return Err(HttpError::Closed),
+            Ok(None) => return Err(HttpError::Bad("the status line is cut off".into())),
+            Err(HttpError::Io(e)) if interim == 0 && b.buf.is_empty() && !timed_out(&e) => return Err(HttpError::Dropped(e)),
+            Err(e) => return Err(e),
         };
         let sl = String::from_utf8_lossy(&status_line).to_string();
         let mut parts = sl.splitn(3, ' ');
