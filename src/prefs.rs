@@ -28,6 +28,8 @@ pub struct Store<T> {
     write: Arc<Mutex<()>>,
     /// `load` found the file garbled.
     broken: Arc<AtomicBool>,
+    /// The last `load` found the file there but could not read it: what Windows said.
+    unread: Arc<Mutex<Option<String>>>,
     /// The garbled file `load` found (told at start); cleared once a good file is written.
     noted: Arc<AtomicBool>,
     /// A garbled file was kept aside and the good one not written yet.
@@ -55,6 +57,7 @@ impl<T> Clone for Store<T> {
             own: self.own.clone(),
             write: self.write.clone(),
             broken: self.broken.clone(),
+            unread: self.unread.clone(),
             noted: self.noted.clone(),
             aside: self.aside.clone(),
             garbled_new: self.garbled_new.clone(),
@@ -215,6 +218,7 @@ impl<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + Send + 'sta
             own: Default::default(),
             write: Default::default(),
             broken: Default::default(),
+            unread: Default::default(),
             noted: Default::default(),
             aside: Default::default(),
             garbled_new: Default::default(),
@@ -241,13 +245,15 @@ impl<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + Send + 'sta
     }
 
     /// The prefs, defaults when missing, garbled or unreadable now. Reads only; a garbled file
-    /// is noted (`broken`) and kept aside by the first write.
+    /// is noted (`broken`) and kept aside by the first write, an unreadable one is noted (`unread`).
     pub fn load(&self) -> T {
         // Memory only, once changed: the changes are the prefs (nothing is ever written back).
         if self.memory_only && self.applied.load(Ordering::SeqCst) {
             return lock(&self.own).clone();
         }
-        let v = match std::fs::read(&self.path) {
+        let file = std::fs::read(&self.path);
+        *lock(&self.unread) = file.as_ref().err().filter(|e| e.kind() != std::io::ErrorKind::NotFound).map(|e| e.to_string());
+        let v = match file {
             Ok(b) => serde_json::from_slice(&b).unwrap_or_else(|_| {
                 // Memory only: a garbled file is never set aside, so there is nothing to say.
                 if !self.memory_only {
@@ -265,6 +271,12 @@ impl<T: Serialize + DeserializeOwned + Default + Clone + PartialEq + Send + 'sta
     /// `load` found the file garbled (the window tells the user).
     pub fn broken(&self) -> bool {
         self.broken.load(Ordering::Relaxed)
+    }
+
+    /// Why the last `load` could not read a file that is there (the window tells the user: it then
+    /// runs on the defaults, so on resolvers the user may have switched off).
+    pub fn unread(&self) -> Option<String> {
+        lock(&self.unread).clone()
     }
 
     /// Whether a garbled file was kept aside and replaced since this was last asked (not the one

@@ -366,6 +366,9 @@ impl App {
         if app.store.broken() {
             app.toast("prefs.json could not be read: the settings are back to their defaults, and the old file will be kept as prefs.json.broken.", ToastKind::Error, None);
         }
+        if let Some(e) = app.store.unread() {
+            app.toast(&format!("prefs.json cannot be read right now ({}): the default resolvers are on until VibeDNS is started again. Your saved settings are still there.", text::clean(&e, 120)), ToastKind::Error, None);
+        }
         if app.svc.place.read_only() {
             app.toast("Portable, read-only: settings and history will not be kept.", ToastKind::Info, None);
         }
