@@ -123,11 +123,11 @@ impl Default for Timeouts {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Exchange {
     pub reply: Vec<u8>,
-    /// The query's round trip (from sending to the whole answer).
+    /// The query's round trip (from sending, over UDP the first time, to the whole answer).
     pub rtt: Duration,
     /// Connect (and TLS handshake) time, when a connection was opened for this query.
     pub setup: Option<Duration>,
-    /// "UDP", "UDP, truncated, retried over TCP", "DoT", "DoH GET".
+    /// "UDP", "UDP, 2nd try", "UDP, truncated, retried over TCP", "DoT", "DoH GET".
     pub via: String,
     /// Replies that did not answer the query (another ID, question or address), ignored.
     pub ignored: u32,
@@ -338,7 +338,10 @@ impl System {
         let sock = UdpSocket::bind(bind).map_err(|e| net_error(&e, server, "open a UDP socket"))?;
         let mut buf = vec![0u8; 65_535];
         let mut ignored = 0;
-        for _ in 0..self.timeouts.udp_tries.max(1) {
+        // An answer after the retry may be the first send's, late, or the retry's: the time is what
+        // the user waited either way, and `via` says a try got no answer in time.
+        let first = Instant::now();
+        for attempt in 0..self.timeouts.udp_tries.max(1) {
             let start = Instant::now();
             sock.send_to(&sent.bytes, server.addr).map_err(|e| net_error(&e, server, "send"))?;
             loop {
@@ -357,7 +360,8 @@ impl System {
                             ignored += 1;
                             continue;
                         }
-                        return Ok(Exchange { reply: buf[..n].to_vec(), rtt: start.elapsed(), setup: None, via: "UDP".into(), ignored, reused: false });
+                        let via = if attempt == 0 { "UDP" } else { "UDP, 2nd try" };
+                        return Ok(Exchange { reply: buf[..n].to_vec(), rtt: first.elapsed(), setup: None, via: via.into(), ignored, reused: false });
                     }
                     Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => break,
                     // ICMP port unreachable comes back as a reset on Windows.
