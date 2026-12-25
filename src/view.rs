@@ -285,10 +285,6 @@ pub const DIFFERS: &str = "port 53 answer differs";
 /// cache explains it too). One entry per column: the reason, for the plain column's card.
 pub fn interceptions(cols: &[(&Column, &Outcome)]) -> Vec<Option<String>> {
     let who = |ip: IpAddr| PRESETS.iter().find(|p| IpAddr::V4(p.v4) == ip || IpAddr::V6(p.v6) == ip).map(|p| p.key.to_string()).unwrap_or_else(|| ip.to_string());
-    let same = |a: &query::Reply, b: &query::Reply| {
-        let set = |r: &query::Reply| r.answer.iter().filter_map(compare::key).collect::<std::collections::BTreeSet<_>>();
-        a.rcode == b.rcode && set(a) == set(b)
-    };
     cols.iter()
         .map(|(_, o)| {
             let Outcome::Raw { reply, server, .. } = o else { return None };
@@ -308,7 +304,7 @@ pub fn interceptions(cols: &[(&Column, &Outcome)]) -> Vec<Option<String>> {
                     None
                 } else if !reply.flags.ad {
                     Some(format!("{INTERCEPTED}: {name}'s answer is validated (AD), this one over {plain} is not"))
-                } else if !same(reply, enc) {
+                } else if reply.rcode != enc.rcode || !compare::same_records(&reply.answer, &enc.answer) {
                     // Both validated: another cache (the provider's v4 and v6 land on different
                     // anycast sites) explains it as well as an interceptor. Said, not claimed.
                     Some(format!("{DIFFERS}: {name}'s validated (AD) answer is not this one over {plain}"))

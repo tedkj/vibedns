@@ -5,6 +5,7 @@
 //! Windows included, is marked, and so are its records that the reference does not have.
 
 use crate::query::{NSEC, NSEC3, RRSIG, Rr};
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 pub type Key = (Vec<u8>, u16, Vec<u8>);
@@ -22,17 +23,53 @@ pub enum Input {
     Answer { rcode: u16, records: Vec<Rr> },
 }
 
-/// The key of one record, or None for DNSSEC metadata the comparison leaves out.
-pub fn key(r: &Rr) -> Option<Key> {
-    if matches!(r.rtype, RRSIG | NSEC | NSEC3) {
-        return None;
-    }
-    let owner: Vec<u8> = r.owner.iter().flat_map(|l| std::iter::once(l.len() as u8).chain(l.iter().map(u8::to_ascii_lowercase))).collect();
-    Some((owner, r.rtype, r.canon.clone()))
+fn compared(r: &Rr) -> bool {
+    !matches!(r.rtype, RRSIG | NSEC | NSEC3)
 }
 
-fn set_of(records: &[Rr]) -> BTreeSet<Key> {
-    records.iter().filter_map(key).collect()
+fn owner_bytes(r: &Rr) -> impl Iterator<Item = u8> {
+    r.owner.iter().flat_map(|l| std::iter::once(l.len() as u8).chain(l.iter().map(u8::to_ascii_lowercase)))
+}
+
+/// The key of one record, or None for DNSSEC metadata the comparison leaves out.
+pub fn key(r: &Rr) -> Option<Key> {
+    compared(r).then(|| (owner_bytes(r).collect(), r.rtype, r.canon.clone()))
+}
+
+// The columns outlive the comparison, so each set needs only a reference per record.
+// Within an RRset only the data varies. Compare it before folding the owner's labels.
+struct RecordKey<'a>(&'a Rr);
+
+impl Ord for RecordKey<'_> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let (a, b) = (self.0, other.0);
+        a.rtype.cmp(&b.rtype).then_with(|| a.canon.cmp(&b.canon)).then_with(|| owner_bytes(a).cmp(owner_bytes(b)))
+    }
+}
+
+impl PartialOrd for RecordKey<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for RecordKey<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for RecordKey<'_> {}
+
+type RecordSet<'a> = BTreeSet<RecordKey<'a>>;
+
+fn set_of(records: &[Rr]) -> RecordSet<'_> {
+    records.iter().filter(|r| compared(r)).map(RecordKey).collect()
+}
+
+/// The plain and encrypted replies use the same record comparison as the columns.
+pub(crate) fn same_records(a: &[Rr], b: &[Rr]) -> bool {
+    set_of(a) == set_of(b)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -80,7 +117,7 @@ pub fn compare(cols: &[Input], raw: &[bool]) -> Comparison {
     if pending > 0 {
         return out;
     }
-    let sets: Vec<Option<(u16, BTreeSet<Key>)>> = cols
+    let sets: Vec<Option<(u16, RecordSet<'_>)>> = cols
         .iter()
         .map(|c| match c {
             Input::Answer { rcode, records } => Some((*rcode, set_of(records))),
@@ -98,28 +135,33 @@ pub fn compare(cols: &[Input], raw: &[bool]) -> Comparison {
         if sets[..i].iter().enumerate().any(|(j, t)| raw.get(j).copied().unwrap_or(true) && t.as_ref() == Some(s)) {
             continue; // counted with its first member
         }
-        let n = sets.iter().enumerate().filter(|(j, t)| raw.get(*j).copied().unwrap_or(true) && t.as_ref() == Some(s)).count();
+        let n = 1 + sets.iter().enumerate().skip(i + 1).filter(|(j, t)| raw.get(*j).copied().unwrap_or(true) && t.as_ref() == Some(s)).count();
         if best.is_none_or(|(c, _)| n > c) {
             best = Some((n, i));
         }
     }
     let reference = best.map(|(_, i)| i).or_else(|| sets.iter().position(Option::is_some));
     out.reference = reference;
-    let Some(r) = reference else {
+    let Some((ref_rcode, ref_set)) = reference.and_then(|r| sets[r].as_ref()) else {
         out.verdicts = cols.iter().map(|c| if *c == Input::Incomplete { Verdict::Incomplete } else { Verdict::NoAnswer }).collect();
         return out;
     };
-    let (ref_rcode, ref_set) = sets[r].clone().unwrap_or_default();
     for (i, c) in cols.iter().enumerate() {
         out.verdicts[i] = match (c, &sets[i]) {
             (Input::Answer { records, .. }, Some((rc, set))) => {
-                if *rc == ref_rcode && *set == ref_set {
+                if Some(i) == reference || (rc == ref_rcode && set == ref_set) {
                     out.agree += 1;
                     Verdict::Agrees
                 } else {
-                    let extra = records.iter().enumerate().filter(|(_, rr)| key(rr).is_some_and(|k| !ref_set.contains(&k))).map(|(j, _)| j).collect();
                     let missing = ref_set.difference(set).count();
-                    Verdict::Differs { extra, missing, rcode: *rc != ref_rcode }
+                    // When every distinct key here is shared, no row can be extra. Otherwise
+                    // mark each occurrence in the original answer order, including duplicates.
+                    let extra = if set.len() == ref_set.len() - missing {
+                        Vec::new()
+                    } else {
+                        records.iter().enumerate().filter(|(_, rr)| compared(rr) && !ref_set.contains(&RecordKey(rr))).map(|(j, _)| j).collect()
+                    };
+                    Verdict::Differs { extra, missing, rcode: rc != ref_rcode }
                 }
             }
             (Input::Incomplete, _) => Verdict::Incomplete,
