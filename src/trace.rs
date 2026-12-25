@@ -313,6 +313,9 @@ impl Walk<'_> {
         for t in types {
             let start = (ns.len() + t as usize) % ROOTS.len();
             let (_, records) = self.walk(ns, t, depth + 1, Some(ns.clone()), root_servers(start, self.v6))?;
+            if (self.cancelled)() {
+                return Err(End::Error("stopped".into()));
+            }
             let found = records.iter().filter(|r| query::same_name(&r.owner, ns)).find_map(|r| match r.data {
                 Data::A(a) => Some(IpAddr::V4(a)),
                 Data::Aaaa(a) => Some(IpAddr::V6(a)),
