@@ -19,6 +19,22 @@ pub struct WinAnswer {
     pub other: Vec<Rr>,
     /// Records of a type Windows returned without data we could rebuild.
     pub not_decoded: usize,
+    /// Only omissions in the answer section prevent a comparison.
+    pub answer_not_decoded: usize,
+}
+
+impl WinAnswer {
+    fn add_record(&mut self, section: u32, rr: Option<Rr>) {
+        // Windows marks answer records as 1, and ones it makes itself as 0.
+        match rr {
+            Some(r) if section <= 1 => self.answer.push(r),
+            Some(r) => self.other.push(r),
+            None => {
+                self.not_decoded += 1;
+                self.answer_not_decoded += usize::from(section <= 1);
+            }
+        }
+    }
 }
 
 /// A status as an RCODE where it is one: an answer to compare. Anything else (a timeout, no
@@ -78,16 +94,9 @@ pub fn query(name: &str, qtype: u16) -> WinAnswer {
     while !p.is_null() {
         // SAFETY: a record of the list DnsQueryEx returned (wide records), valid until DnsFree.
         let rec = unsafe { &*p };
-        // SAFETY: the record's own fields, read as its type says.
-        match unsafe { record(rec) } {
-            Some(rr) => {
-                // SAFETY: the flags are a plain DWORD in the union. Section 1 is the answer;
-                // records Windows makes itself (localhost, the hosts file) carry 0.
-                let section = unsafe { rec.Flags.DW } & 0x3;
-                if section <= 1 { out.answer.push(rr) } else { out.other.push(rr) }
-            }
-            None => out.not_decoded += 1,
-        }
+        // SAFETY: the flags are a plain DWORD in the union and the record's type
+        // determines which fields record reads while the list is still held.
+        unsafe { out.add_record(rec.Flags.DW & 0x3, record(rec)) };
         p = rec.pNext;
     }
     if !list.is_null() {

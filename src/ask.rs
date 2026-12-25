@@ -108,6 +108,7 @@ impl Outcome {
             Outcome::Failed(_) => Input::Failed,
             Outcome::Raw { reply, .. } => Input::Answer { rcode: reply.rcode, records: reply.answer.clone() },
             Outcome::Win { answer, .. } => match windows::status_rcode(answer.status) {
+                Some(_) if answer.answer_not_decoded > 0 => Input::Incomplete,
                 Some(rcode) => Input::Answer { rcode, records: answer.answer.clone() },
                 None => Input::Failed,
             },
@@ -247,7 +248,7 @@ pub fn dig_text(col: &Column, q: &Question, cd: bool, o: &Outcome) -> String {
                 section(&mut s, "OTHER (authority and additional, as Windows passed them)", &answer.other);
             }
             if answer.not_decoded > 0 {
-                s.push_str(&format!("\n;; {} more {}: answer present, not decoded\n", answer.not_decoded, if answer.not_decoded == 1 { "record" } else { "records" }));
+                s.push_str(&format!("\n;; {} more {} not decoded\n", answer.not_decoded, if answer.not_decoded == 1 { "record" } else { "records" }));
             }
             s.push_str(&format!("\n;; Query time: {} (DnsQueryEx; from Windows' cache or the network, Windows does not say)\n", text::ms(*ms).replace(" ms", " msec")));
             s.push_str(&format!(";; WHEN: {when} (local)\n"));

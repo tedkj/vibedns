@@ -16,6 +16,8 @@ pub enum Input {
     Pending,
     /// No answer at all (a timeout, a refused connection): left out.
     Failed,
+    /// An answer with records missing from the comparison.
+    Incomplete,
     /// An answer: its RCODE and its answer section.
     Answer { rcode: u16, records: Vec<Rr> },
 }
@@ -40,6 +42,8 @@ pub enum Verdict {
     Waiting,
     /// This column gave no answer.
     NoAnswer,
+    /// An incomplete answer cannot agree or differ.
+    Incomplete,
     /// The same as the reference (or nothing to compare with).
     Agrees,
     /// Not the same: the answer records the reference lacks (their indexes), how many of the
@@ -71,7 +75,7 @@ impl Comparison {
 /// every column has answered or failed, every verdict waits.
 pub fn compare(cols: &[Input], raw: &[bool]) -> Comparison {
     let pending = cols.iter().filter(|c| **c == Input::Pending).count();
-    let answered = cols.iter().filter(|c| matches!(c, Input::Answer { .. })).count();
+    let answered = cols.iter().filter(|c| matches!(c, Input::Answer { .. } | Input::Incomplete)).count();
     let mut out = Comparison { verdicts: vec![Verdict::Waiting; cols.len()], reference: None, agree: 0, answered, pending };
     if pending > 0 {
         return out;
@@ -102,7 +106,7 @@ pub fn compare(cols: &[Input], raw: &[bool]) -> Comparison {
     let reference = best.map(|(_, i)| i).or_else(|| sets.iter().position(Option::is_some));
     out.reference = reference;
     let Some(r) = reference else {
-        out.verdicts = cols.iter().map(|_| Verdict::NoAnswer).collect();
+        out.verdicts = cols.iter().map(|c| if *c == Input::Incomplete { Verdict::Incomplete } else { Verdict::NoAnswer }).collect();
         return out;
     };
     let (ref_rcode, ref_set) = sets[r].clone().unwrap_or_default();
@@ -118,6 +122,7 @@ pub fn compare(cols: &[Input], raw: &[bool]) -> Comparison {
                     Verdict::Differs { extra, missing, rcode: *rc != ref_rcode }
                 }
             }
+            (Input::Incomplete, _) => Verdict::Incomplete,
             _ => Verdict::NoAnswer,
         };
     }

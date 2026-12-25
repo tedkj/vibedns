@@ -134,7 +134,7 @@ pub fn card(c: &CardInput) -> Card {
         Outcome::Win { answer, ms, .. } => {
             card.state = 1;
             let rcode = windows::status_rcode(answer.status).unwrap_or(2);
-            let nodata = rcode == 0 && answer.answer.is_empty() && answer.not_decoded == 0;
+            let nodata = rcode == 0 && answer.answer.is_empty() && answer.answer_not_decoded == 0;
             card.rcode = s(text::rcode_name(rcode));
             card.rcode_kind = if rcode == 3 || nodata { 1 } else if rcode == 0 { 0 } else { 2 };
             card.time = s(text::ms(*ms));
@@ -146,8 +146,8 @@ pub fn card(c: &CardInput) -> Card {
             } else if nodata {
                 notes.push(("no records of this type (NODATA)".into(), 3));
             }
-            if answer.not_decoded > 0 && answer.answer.is_empty() {
-                notes.push(("answer present, not decoded".into(), 3));
+            if answer.answer_not_decoded > 0 {
+                notes.push(("some answer records could not be read".into(), 3));
             }
             a11y.push(format!("{}, {}, {}", text::rcode_name(rcode), text::ms(*ms), card.count));
         }
@@ -183,6 +183,12 @@ pub fn card(c: &CardInput) -> Card {
                     None => notes.insert(0, ("Why: checking…".into(), 3)),
                 }
             }
+        }
+        Verdict::Incomplete => {
+            card.verdict = s("unclear");
+            card.verdict_kind = 2;
+            card.verdict_tip = s("The answer could not be read in full.");
+            a11y.push("comparison unclear".into());
         }
         Verdict::Waiting | Verdict::NoAnswer => {}
     }
@@ -256,6 +262,9 @@ pub fn status(q: &Question, cols: &[(&Column, &Outcome)], cmp: &Comparison, reas
             _ => format!("{} and {}", names[..names.len() - 1].join(", "), names[names.len() - 1]),
         };
         parts.push(format!("{list} {}", if names.len() == 1 { "differs" } else { "differ" }));
+    }
+    if cmp.verdicts.contains(&Verdict::Incomplete) {
+        parts.push("Windows answer incomplete".into());
     }
     if failed > 0 {
         parts.push(format!("{failed} no answer"));
